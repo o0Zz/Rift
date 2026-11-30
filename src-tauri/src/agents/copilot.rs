@@ -64,8 +64,7 @@ impl AgentHarness for Copilot {
         match payload["hook_event_name"].as_str()? {
             "SessionStart" => Some(AgentEvent::SessionStarted { session_id }),
             "SessionEnd" => Some(AgentEvent::SessionEnded { session_id }),
-            "UserPromptSubmit" => Some(AgentEvent::Working),
-            "PostToolUse" => Some(AgentEvent::ToolDone),
+            "UserPromptSubmit" | "PostToolUse" => Some(AgentEvent::Working),
             "Stop" => Some(AgentEvent::Done),
             "Notification"
                 if payload["notification_type"]
@@ -158,7 +157,7 @@ mod tests {
         );
         assert_eq!(
             ev("PostToolUse", json!({ "tool_name": "bash" })),
-            Some(AgentEvent::ToolDone)
+            Some(AgentEvent::Working)
         );
         assert_eq!(
             ev("Stop", json!({ "stop_reason": "end_turn" })),

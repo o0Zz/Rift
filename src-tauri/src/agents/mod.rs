@@ -30,10 +30,8 @@ pub enum AgentEvent {
     SessionEnded {
         session_id: String,
     },
-    /// A turn started (the user sent a prompt).
+    /// A turn started (the user sent a prompt), or a tool finished mid-turn.
     Working,
-    /// A tool finished mid-turn: still working. Arrives late after an interrupt, which it must not undo.
-    ToolDone,
     /// Finished its turn, waiting for the next prompt.
     Done,
     /// Blocked on the user (e.g. a permission prompt).
@@ -48,7 +46,7 @@ impl AgentEvent {
         match self {
             AgentEvent::SessionStarted { .. } => Some("idle"),
             AgentEvent::SessionEnded { .. } => None,
-            AgentEvent::Working | AgentEvent::ToolDone => Some("working"),
+            AgentEvent::Working => Some("working"),
             AgentEvent::Done => Some("done"),
             AgentEvent::NeedsInput { .. } => Some("blocked"),
         }
@@ -134,6 +132,11 @@ pub trait AgentHarness: Send + Sync {
     fn image_paste_key(&self) -> &'static str {
         ""
     }
+    /// Whether `session_id` is still at work (or waiting on the user) by the agent's own account, checked once
+    /// after an Esc or Ctrl+C; `None` when the agent tells nothing (the key then counts as an interrupt).
+    fn running(&self, _session_id: &str) -> Option<bool> {
+        None
+    }
 }
 
 pub struct Harnesses(pub Vec<Box<dyn AgentHarness>>);
@@ -147,6 +150,7 @@ impl Harnesses {
         Harnesses(vec![
             Box::new(claude::Claude {
                 settings: home.join(".claude").join("settings.json"),
+                sessions: home.join(".claude").join("sessions"),
                 user_config: home.join(".claude.json"),
             }),
             Box::new(codex::Codex {

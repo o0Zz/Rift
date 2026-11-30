@@ -159,21 +159,16 @@ export function isInterruptKey(
   return e.ctrlKey && e.key.toLowerCase() === "c" && !hasSelection;
 }
 
-export function statusAfterInterrupt(status: Status | undefined): Status | undefined {
-  return status === "working" || status === "blocked" ? "interrupted" : status;
-}
+/** Time for an agent to stop after Esc / Ctrl+C before asking it whether it still runs (`agent_running`). */
+export const INTERRUPT_CHECK_MS = 1000;
 
 /**
- * The status an agent's hook brings. A tool that finished (`continued`) only continues a turn: after an
- * interrupt it is a late report (the tool ran before the key) and the agent stays interrupted. A new prompt,
- * the end of a turn or a question move on.
+ * The status once an interrupt key had time to act. `running` is the agent's own account (`null` = it tells
+ * nothing): still at work = the key copied a selection the agent made itself, or closed an overlay.
  */
-export function statusFromHook(
-  current: Status | undefined,
-  next: Status | undefined,
-  continued: boolean,
-): Status | undefined {
-  return continued && current === "interrupted" ? current : next;
+export function statusAfterInterrupt(status: Status | undefined, running: boolean | null): Status | undefined {
+  if (running) return status;
+  return status === "working" || status === "blocked" ? "interrupted" : status;
 }
 
 const URGENCY: Record<Status, number> = {

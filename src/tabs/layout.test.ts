@@ -14,7 +14,6 @@ import {
   sidebarItems,
   isInterruptKey,
   statusAfterInterrupt,
-  statusFromHook,
   visualOrder,
   type Group,
   type Status,
@@ -168,22 +167,19 @@ describe("interrupts", () => {
     expect(isInterruptKey(key("Escape", { ctrlKey: true }), false)).toBe(false);
   });
 
-  it("marks a working or blocked agent interrupted, leaves the rest", () => {
-    expect(statusAfterInterrupt("working")).toBe("interrupted");
-    expect(statusAfterInterrupt("blocked")).toBe("interrupted");
-    expect(statusAfterInterrupt("done")).toBe("done");
-    expect(statusAfterInterrupt("idle")).toBe("idle");
-    expect(statusAfterInterrupt(undefined)).toBeUndefined();
+  it("marks a stopped working or blocked agent interrupted, leaves the rest", () => {
+    for (const running of [false, null]) {
+      expect(statusAfterInterrupt("working", running)).toBe("interrupted");
+      expect(statusAfterInterrupt("blocked", running)).toBe("interrupted");
+      expect(statusAfterInterrupt("done", running)).toBe("done"); // its turn ended meanwhile
+      expect(statusAfterInterrupt("idle", running)).toBe("idle");
+      expect(statusAfterInterrupt(undefined, running)).toBeUndefined();
+    }
   });
 
-  it("keeps an interrupted agent interrupted until a new prompt, the end of a turn or a question", () => {
-    expect(statusFromHook("interrupted", "working", true)).toBe("interrupted"); // late tool report
-    expect(statusFromHook("interrupted", "working", false)).toBe("working"); // a new prompt
-    expect(statusFromHook("interrupted", "done", false)).toBe("done");
-    expect(statusFromHook("interrupted", "blocked", false)).toBe("blocked");
-    expect(statusFromHook("interrupted", undefined, false)).toBeUndefined(); // the agent exited
-    expect(statusFromHook("blocked", "working", true)).toBe("working"); // a permission granted
-    expect(statusFromHook("working", "working", true)).toBe("working");
+  it("leaves an agent that still runs after the key as it is (a copy, an overlay closed)", () => {
+    expect(statusAfterInterrupt("working", true)).toBe("working");
+    expect(statusAfterInterrupt("blocked", true)).toBe("blocked");
   });
 
   it("ranks an interrupted shell below a working one in the sidebar", () => {

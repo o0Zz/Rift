@@ -27,7 +27,7 @@ type TermEvents = {
   isAgent(): boolean;
   /** What a paste without text (an image) sends: the running agent's image paste key (Ctrl+V by default). */
   imagePasteKey(): string;
-  /** Esc or Ctrl+C pressed: an agent is interrupted (no hook reports it). */
+  /** Esc or Ctrl+C pressed: an agent may be interrupted (no hook reports it; `agent_running` tells). */
   onInterrupt(): void;
   /** Ask before opening a printed hyperlink (setting `confirmLinks`). */
   confirmLinks(): boolean;

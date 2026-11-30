@@ -198,6 +198,11 @@ impl SessionStore {
         }
     }
 
+    /// The agent session running in `pty`, if any.
+    pub fn agent(&self, pty: TabId) -> Option<AgentSession> {
+        self.inner.lock().unwrap().agents.get(&pty).cloned()
+    }
+
     pub fn agent_event(&self, pty: TabId, harness: &str, event: &AgentEvent) {
         let mut inner = self.inner.lock().unwrap();
         if inner.frozen {

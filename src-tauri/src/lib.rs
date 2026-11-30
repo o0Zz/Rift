@@ -259,8 +259,6 @@ struct AgentStatus {
     harness: String,
     status: Option<&'static str>,
     message: Option<String>,
-    /// Only a tool finishing mid-turn: the UI keeps an interrupted agent interrupted.
-    continued: bool,
 }
 
 /// Payload of the `agent-usage` event (the agent's status line).
@@ -281,6 +279,18 @@ struct Integration {
     setup: String,
     /// Sent for a Ctrl+V of an image in a shell running this agent.
     image_paste_key: &'static str,
+}
+
+/// After an Esc or Ctrl+C: whether the agent in `pty` still works by its own account (a copy, an overlay
+/// closed); `None` = it tells nothing.
+#[tauri::command(async)]
+fn agent_running(
+    pty: TabId,
+    session: State<SessionStore>,
+    harnesses: State<Harnesses>,
+) -> Option<bool> {
+    let agent = session.agent(pty)?;
+    harnesses.get(&agent.harness)?.running(&agent.session_id)
 }
 
 #[tauri::command]
@@ -737,7 +747,6 @@ fn on_hook(handle: &AppHandle, msg: hook::HookMessage) {
         .state::<SessionStore>()
         .agent_event(msg.tab, &msg.harness, &event);
     let status = event.status();
-    let continued = matches!(event, AgentEvent::ToolDone);
     let message = match event {
         AgentEvent::NeedsInput { message } => Some(message),
         _ => None,
@@ -747,7 +756,6 @@ fn on_hook(handle: &AppHandle, msg: hook::HookMessage) {
         harness: msg.harness,
         status,
         message,
-        continued,
     };
     let _ = handle.emit("agent-status", status);
 }
@@ -845,6 +853,7 @@ pub fn run() {
             scrollback_load,
             scrollback_prune,
             agent_integrations,
+            agent_running,
             agent_install,
             mcp_reply,
             mcp_status,

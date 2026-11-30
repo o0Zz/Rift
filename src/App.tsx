@@ -31,7 +31,7 @@ import {
   nextNeedingAttention,
   shouldNotify,
   statusAfterInterrupt,
-  statusFromHook,
+  INTERRUPT_CHECK_MS,
   visualOrder,
   type Agent,
   type Spot,
@@ -80,7 +80,7 @@ type Integration = {
   /** Sent for a Ctrl+V of an image in a shell running this agent. */
   image_paste_key: string;
 };
-type AgentStatus = { pty: number; harness: string; status: Status | null; message: string | null; continued: boolean };
+type AgentStatus = { pty: number; harness: string; status: Status | null; message: string | null };
 type AgentUsage = { pty: number; context: number | null } & { [K in keyof Limits]: Limit | null };
 
 function App() {
@@ -281,7 +281,13 @@ function App() {
         onCwd: (cwd) => onShellCwd(tab, shell, cwd),
         isAgent: () => !!shell.agent,
         imagePasteKey: () => agents().find((a) => a.id === shell.agent)?.image_paste_key ?? "\x16",
-        onInterrupt: () => (shell.status = statusAfterInterrupt(shell.status)),
+        onInterrupt: () => {
+          if (shell.status !== "working" && shell.status !== "blocked") return;
+          setTimeout(async () => {
+            const running = await invoke<boolean | null>("agent_running", { pty: shell.view.ptyId });
+            shell.status = statusAfterInterrupt(shell.status, running);
+          }, INTERRUPT_CHECK_MS);
+        },
         confirmLinks: () => settings().confirmLinks,
         // Anything may print a path: a folder opens in the file manager, a file in the tab like a Markdown link
         // (not text = shown in the file manager, never run).
@@ -546,12 +552,12 @@ function App() {
     worktree: (from, branch) => invoke<string>("git_worktree_add", { root: from.root, branch }),
   });
 
-  function onAgentStatus({ pty, harness, status, message, continued }: AgentStatus) {
+  function onAgentStatus({ pty, harness, status, message }: AgentStatus) {
     const hit = shellOf(pty);
     if (!hit) return;
     const { tab, shell } = hit;
     batch(() => {
-      shell.status = statusFromHook(shell.status, status ?? undefined, continued);
+      shell.status = status ?? undefined;
       shell.agent = status ? harness : undefined;
       if (!status) shell.context = undefined;
     });

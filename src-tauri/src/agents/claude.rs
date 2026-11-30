@@ -9,12 +9,10 @@ use super::config;
 use super::{AgentEvent, AgentHarness, Limit, Usage};
 
 // PostToolUse flips "blocked" back to "working" once a permission is granted and the tool ran.
-// PreToolUse: a new tool means the turn goes on, so an Esc that only closed an overlay (/btw) was no interrupt.
-const EVENTS: [&str; 7] = [
+const EVENTS: [&str; 6] = [
     "SessionStart",
     "SessionEnd",
     "UserPromptSubmit",
-    "PreToolUse",
     "PostToolUse",
     "Stop",
     "Notification",
@@ -25,6 +23,8 @@ pub struct Claude {
     pub settings: PathBuf,
     /// ~/.claude.json, where Claude keeps its user MCP servers (read only: written through `claude mcp`).
     pub user_config: PathBuf,
+    /// ~/.claude/sessions: one `<pid>.json` per running Claude, with its `sessionId` and `status`.
+    pub sessions: PathBuf,
 }
 
 /// Rift's hook handler: exec form, so no shell (Git Bash on Windows) is involved.
@@ -102,8 +102,7 @@ impl AgentHarness for Claude {
         match payload["hook_event_name"].as_str()? {
             "SessionStart" => Some(AgentEvent::SessionStarted { session_id }),
             "SessionEnd" => Some(AgentEvent::SessionEnded { session_id }),
-            "UserPromptSubmit" | "PreToolUse" => Some(AgentEvent::Working),
-            "PostToolUse" => Some(AgentEvent::ToolDone),
+            "UserPromptSubmit" | "PostToolUse" => Some(AgentEvent::Working),
             "Stop" => Some(AgentEvent::Done),
             // idle_prompt is the "still waiting for you" reminder after a finished turn: not a block.
             "Notification" if payload["notification_type"] != "idle_prompt" => {
@@ -113,6 +112,19 @@ impl AgentHarness for Claude {
             }
             _ => None,
         }
+    }
+
+    /// Claude's own session file says `busy` (a turn runs), `waiting` (a dialog, e.g. a permission) or `idle`.
+    /// Undocumented: read once per Esc / Ctrl+C, a missing file tells nothing.
+    fn running(&self, session_id: &str) -> Option<bool> {
+        std::fs::read_dir(&self.sessions)
+            .ok()?
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+            .filter_map(|e| std::fs::read(e.path()).ok())
+            .filter_map(|b| serde_json::from_slice::<Value>(&b).ok())
+            .find(|s| s["sessionId"] == session_id)
+            .map(|s| matches!(s["status"].as_str(), Some("busy" | "waiting")))
     }
 
     fn one_shot(&self, cwd: &Path, prompt: &str, input: &str) -> Result<String> {
@@ -208,6 +220,7 @@ mod tests {
         Claude {
             settings: dir.path().join("settings.json"),
             user_config: PathBuf::new(),
+            sessions: PathBuf::new(),
         }
     }
 
@@ -220,6 +233,7 @@ mod tests {
         let c = Claude {
             settings: PathBuf::new(),
             user_config: PathBuf::new(),
+            sessions: PathBuf::new(),
         };
         let expected = if cfg!(windows) { "v" } else { "" };
         assert_eq!(c.image_paste_key(), expected);
@@ -230,6 +244,7 @@ mod tests {
         let c = Claude {
             settings: PathBuf::new(),
             user_config: PathBuf::new(),
+            sessions: PathBuf::new(),
         };
         let start =
             json!({ "hook_event_name": "SessionStart", "session_id": "abc", "source": "startup" });
@@ -255,6 +270,7 @@ mod tests {
         let c = Claude {
             settings: PathBuf::new(),
             user_config: PathBuf::new(),
+            sessions: PathBuf::new(),
         };
         let ev = |name: &str, extra: Value| {
             let mut p = json!({ "hook_event_name": name, "session_id": "abc" });
@@ -268,12 +284,8 @@ mod tests {
             Some(AgentEvent::Working)
         );
         assert_eq!(
-            ev("PreToolUse", json!({ "tool_name": "Bash" })),
-            Some(AgentEvent::Working)
-        );
-        assert_eq!(
             ev("PostToolUse", json!({ "tool_name": "Bash" })),
-            Some(AgentEvent::ToolDone)
+            Some(AgentEvent::Working)
         );
         assert_eq!(ev("Stop", json!({})), Some(AgentEvent::Done));
         assert_eq!(
@@ -292,6 +304,35 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn running_reads_the_status_in_claudes_session_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Claude {
+            settings: PathBuf::new(),
+            user_config: PathBuf::new(),
+            sessions: dir.path().to_path_buf(),
+        };
+        let session = |pid: u32, id: &str, status: &str| {
+            let s = json!({ "pid": pid, "sessionId": id, "status": status, "kind": "interactive" });
+            std::fs::write(dir.path().join(format!("{pid}.json")), s.to_string()).unwrap();
+        };
+        session(1, "busy-one", "busy");
+        session(2, "asking", "waiting");
+        session(3, "stopped", "idle");
+        std::fs::write(dir.path().join("4.json"), "not json").unwrap();
+        std::fs::write(dir.path().join("1.abc.key"), "{}").unwrap();
+        assert_eq!(c.running("busy-one"), Some(true));
+        assert_eq!(c.running("asking"), Some(true));
+        assert_eq!(c.running("stopped"), Some(false));
+        assert_eq!(c.running("unknown"), None);
+        let gone = Claude {
+            settings: PathBuf::new(),
+            user_config: PathBuf::new(),
+            sessions: dir.path().join("missing"),
+        };
+        assert_eq!(gone.running("busy-one"), None);
     }
 
     #[test]
@@ -327,6 +368,7 @@ mod tests {
         let c = Claude {
             settings: PathBuf::new(),
             user_config: PathBuf::new(),
+            sessions: PathBuf::new(),
         };
         assert_eq!(
             c.resume_command("00893aaf-19fa-41d2-8238-13269b9b3ca0")
