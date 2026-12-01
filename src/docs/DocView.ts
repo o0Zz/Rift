@@ -4,7 +4,7 @@ import type { Editor } from "./editor";
 import { dirOf, isImage } from "./place";
 import { folderName } from "../tabs/layout";
 
-type Text = { text: string; mtime: number };
+type Text = { text: string; mtime: number; missing: boolean };
 
 const isMarkdown = (path: string) => /\.(md|markdown|mdx)$/i.test(path);
 
@@ -18,6 +18,7 @@ export class DocView {
   readonly markdown: boolean;
   private dirtySig = createSignal(false);
   private editingSig = createSignal(false);
+  private newSig = createSignal(false);
   private loaded?: Promise<void>;
   private text = "";
   private mtime = 0;
@@ -40,6 +41,8 @@ export class DocView {
   }
 
   get dirty() { return this.dirtySig[0](); }
+  /** No such file yet (a link or path to a file to write): it opens empty in the editor, Ctrl+S creates it. */
+  get isNew() { return this.newSig[0](); }
   /** Markdown files open in the reader; the editor otherwise. */
   get editing() { return this.editingSig[0](); }
 
@@ -79,8 +82,13 @@ export class DocView {
 
   private async save() {
     this.takeText();
-    this.mtime = await invoke<number>("fs_write_text", { path: this.path, text: this.text });
+    try {
+      this.mtime = await invoke<number>("fs_write_text", { path: this.path, text: this.text });
+    } catch (e) {
+      return alert(`Could not save ${this.name}: ${e}`);
+    }
     this.dirtySig[1](false);
+    this.newSig[1](false);
   }
 
   dispose() {
@@ -98,6 +106,8 @@ export class DocView {
     if (!file) return;
     this.text = file.text;
     this.mtime = file.mtime;
+    this.newSig[1](file.missing);
+    if (file.missing) this.editingSig[1](true); // nothing to read yet, even in Markdown
     await this.render();
   }
 
@@ -111,6 +121,7 @@ export class DocView {
     if (!file) return;
     this.text = file.text;
     this.mtime = file.mtime;
+    this.newSig[1](file.missing);
     await this.render(true);
   }
 

@@ -2034,6 +2034,16 @@ button.doc-tab {
   text-overflow: ellipsis;
 }
 
+/* Not on disk yet: the first save creates it. */
+.doc-new {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--chip);
+  color: var(--fg-soft);
+  font-size: 10px;
+}
+
 .doc-dirty {
   flex: none;
   width: 7px;

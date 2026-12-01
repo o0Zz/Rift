@@ -113,6 +113,7 @@ Frontend ↔ backend: Tauri commands, the PTY `Channel`, events (`pty-exit`, `ag
 - `DocView` is like `TermView`: mounted for the tab's life, `display` toggle; reads the file once shown; re-checks the mtime 150 ms after being shown (changed outside, no unsaved edits → reloaded). No watcher. Switching to a document tab ≈ 1.5-1.9 ms.
 - Editor (`editor.ts`, lazy ~114 KB gz, `@codemirror/language-data`): highlighting, search, undo, Ctrl+S; line endings kept; terminal font via CSS variables. No LSP/autocomplete.
 - Markdown reader (`markdown.ts`, lazy, marked + **DOMPurify**: the page can call Rift's commands, so no scripts, handlers, forms or `style`), Edit/Read in the top bar. Links: http(s) → browser, relative → opened in Rift, never navigate the app. Relative images via the asset protocol.
+- A file that does not exist (a link, a printed path) opens empty in the editor, tagged "new" in its sub-tab (`Text.missing`); Ctrl+S creates it and its missing folders (`write_text`). Closing it untouched creates nothing. A failed save is an alert.
 - Unsaved changes: confirm before closing the document, its tab or Rift. Open documents saved per tab (`ui.docs`, `ui.doc`).
 
 ### Settings and themes

@@ -123,11 +123,23 @@ pub struct Text {
     pub text: String,
     /// Last modification (ms since the epoch), to notice changes made outside Rift.
     pub mtime: u64,
+    /// No such file yet: shown empty, the first save creates it.
+    pub missing: bool,
 }
 
-/// A text file to show in Rift, or None when it is not one (binary, not UTF-8, too big).
+/// A text file to show in Rift, or None when it is not one (binary, not UTF-8, too big). A file that does
+/// not exist is an empty, `missing` one.
 pub fn read_text(path: &Path) -> std::io::Result<Option<Text>> {
-    let meta = std::fs::metadata(path)?;
+    let meta = match std::fs::metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Some(Text {
+                text: String::new(),
+                mtime: 0,
+                missing: true,
+            }));
+        }
+        meta => meta?,
+    };
     if meta.len() > MAX_TEXT {
         return Ok(None);
     }
@@ -138,11 +150,16 @@ pub fn read_text(path: &Path) -> std::io::Result<Option<Text>> {
     Ok(String::from_utf8(bytes).ok().map(|text| Text {
         text,
         mtime: millis(&meta),
+        missing: false,
     }))
 }
 
-/// Writes `text` as is (the caller keeps the file's line endings) and returns the new mtime.
+/// Writes `text` as is (the caller keeps the file's line endings) and returns the new mtime. A new file's
+/// missing folders are created.
 pub fn write_text(path: &Path, text: &str) -> std::io::Result<u64> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     std::fs::write(path, text)?;
     mtime(path)
 }
@@ -485,6 +502,19 @@ mod tests {
             std::fs::write(&path, bytes).unwrap();
             assert_eq!(read_text(&path).unwrap(), None, "{name}");
         }
-        assert!(read_text(&dir.path().join("missing.txt")).is_err());
+    }
+
+    #[test]
+    fn a_missing_file_reads_empty_and_its_first_save_creates_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new").join("deeper").join("notes.md");
+        let read = read_text(&path).unwrap().unwrap();
+        assert!(read.missing);
+        assert_eq!((read.text.as_str(), read.mtime), ("", 0));
+        write_text(&path, "# hi\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "# hi\n");
+        assert!(!read_text(&path).unwrap().unwrap().missing);
+        // A folder cannot be read as text: still an error.
+        assert!(read_text(dir.path()).is_err());
     }
 }

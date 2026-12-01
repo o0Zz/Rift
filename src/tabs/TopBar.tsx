@@ -43,6 +43,11 @@ export function TopBar(p: {
                   onAuxClick={(e) => e.button === 1 && p.onCloseDoc(tab(), i())}
                 >
                   <span class="doc-name">{doc.name}</span>
+                  <Show when={doc.isNew}>
+                    <span class="doc-new" title="New file: Ctrl+S creates it">
+                      new
+                    </span>
+                  </Show>
                   <Show when={doc.dirty}>
                     <span class="doc-dirty" title="Unsaved (Ctrl+S)" />
                   </Show>
