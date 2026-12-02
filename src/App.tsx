@@ -922,6 +922,7 @@ function App() {
           onRecheck={() => panelTab()?.cwd && readHead(panelTab()!)}
           showHistory={historyAsk()}
           onClose={() => togglePanel("git")}
+          onOpenFile={(path) => docs.open(path)}
           onHeadChanged={() => {
             // A switch, commit, pull or push: every tab of this repo shows the new branch and stats.
             const root = panelTab()?.root;

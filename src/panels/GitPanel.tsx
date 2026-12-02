@@ -12,7 +12,7 @@ import {
   pickCommits,
   type Change,
 } from "./diff";
-import { TRASH_NAME } from "./fileOps";
+import { inRepo, TRASH_NAME } from "./fileOps";
 import { folderName } from "../tabs/layout";
 import { Icon } from "../ui/Icon";
 import { createMenu } from "../ui/Menu";
@@ -44,7 +44,8 @@ const fetched = new Map<string, number>();
 /**
  * Branch (switch / create), pull and push, changed files with their diff and commit of the checked files;
  * History: the last commits; a click shows one commit's author, message and changes, Shift+click those of a
- * range of commits. Right-click a file: its own history (renames followed) until the filter is cleared.
+ * range of commits. Right-click a file: its own history (renames followed) until the filter is cleared; a changed
+ * file (not deleted): double-click or "Open" opens it in the tab.
  * Not live: loads when shown, when the shown repo changes, after an action, on ⟳, or when `refresh` changes
  * (an agent in its repo finished, or a command did in a terminal there). Never on a timer or a watcher.
  * Showing a repo, ⟳ and the branch menu also fetch in the background (at most every 5 min per repo, ⟳ always),
@@ -66,6 +67,8 @@ export function GitPanel(props: {
   /** The agent ✨ Generate sends the diff to (the first one used on this machine). */
   agent?: string;
   onClose(): void;
+  /** Opens a changed file in the tab (double-click or "Open"). */
+  onOpenFile(path: string): void;
   /** Branch, commits or upstream changed: the tabs of this repo re-read their branch and stats. */
   onHeadChanged?(): void;
 }) {
@@ -270,9 +273,14 @@ export function GitPanel(props: {
     headMoved();
   }
 
-  /** `pending`: a change not committed yet, which can also be discarded. */
+  /** A pending change's file as it is now, in the tab (as from the files panel); a deleted one has none. */
+  const canOpen = (change: Change, pending?: boolean) => !!pending && !!props.root && change.status !== "D";
+  const openFile = (change: Change) => props.root && props.onOpenFile(inRepo(props.root, change.path));
+
+  /** `pending`: a change not committed yet, which can also be discarded or opened. */
   function fileMenu(e: MouseEvent, change: Change, pending?: boolean) {
     menu.open(e, [
+      ...(canOpen(change, pending) ? [{ label: "Open", run: () => openFile(change) }] : []),
       { label: "Show history of this file", run: () => historyOf(change.path) },
       ...(pending ? [{ label: "Discard changes…", run: () => discard([change]) }] : []),
     ]);
@@ -350,7 +358,7 @@ export function GitPanel(props: {
           )}
         </Show>
       </span>
-      <span class="git-path" onClick={() => show(p.change)}>
+      <span class="git-path" onClick={() => show(p.change)} onDblClick={() => canOpen(p.change, p.check) && openFile(p.change)}>
         <bdo dir="ltr">{p.change.path}</bdo>
       </span>
     </div>

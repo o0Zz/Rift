@@ -61,6 +61,9 @@ export function isUnder(path: string, target: string, ignoreCase = IS_WINDOWS ||
 export const joinPath = (dir: string, name: string) =>
   `${dir.replace(/[\\/]+$/, "")}${dir.includes("\\") ? "\\" : "/"}${name}`;
 
+/** A file git names (`a/b.txt`, from the repo root) as a path in `root`, with root's separators. */
+export const inRepo = (root: string, file: string) => joinPath(root, root.includes("\\") ? file.replace(/\//g, "\\") : file);
+
 export type Entry = { name: string; dir: boolean };
 export type Row = Entry & { path: string; parent: string };
 

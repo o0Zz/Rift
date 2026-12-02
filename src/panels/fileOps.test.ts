@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { clipboardKey, fileManagerName, isDeleteKey, isUnder, parentDir, repoPath, typeAhead, visibleRows, type Entry } from "./fileOps";
+import { clipboardKey, fileManagerName, inRepo, isDeleteKey, isUnder, parentDir, repoPath, typeAhead, visibleRows, type Entry } from "./fileOps";
 
 it("deletes on Delete, and on Cmd+Backspace on macOS only", () => {
   expect(isDeleteKey({ key: "Delete", metaKey: false }, false)).toBe(true);
@@ -87,4 +87,9 @@ it("selects by typing, as File Explorer does", () => {
   expect(typeAhead(names, 2, "bu")).toBe(2); // still matching: stays
   expect(typeAhead(names, 2, "bb")).toBe(3);
   expect(typeAhead(names, 0, "z")).toBe(-1);
+});
+
+it("turns a path git names into one in the repo, with the repo's separators", () => {
+  expect(inRepo("C:\\dev\\rift\\", "src/a.ts")).toBe("C:\\dev\\rift\\src\\a.ts");
+  expect(inRepo("/home/me/rift", "src/a.ts")).toBe("/home/me/rift/src/a.ts");
 });
