@@ -26,6 +26,9 @@ type SidebarProps = {
   filesShown: boolean;
   onToggleFiles(): void;
   onOpenSettings(): void;
+  /** The theme shown is dark: the theme button offers light. */
+  dark: boolean;
+  onToggleTheme(): void;
   /** Sidebar filter: all tabs, those that need the user, or those whose agent is working. */
   filter: TabFilter;
   onFilter(filter: TabFilter): void;
@@ -347,6 +350,13 @@ export function Sidebar(props: SidebarProps) {
             title="Files (Ctrl+Shift+E)"
           >
             <Icon name="folder" />
+          </button>
+          <button
+            class="icon-btn"
+            onClick={() => props.onToggleTheme()}
+            title={props.dark ? "Switch to the light theme" : "Switch to the dark theme"}
+          >
+            <Icon name={props.dark ? "sun" : "moon"} />
           </button>
           <button class="icon-btn" onClick={() => props.onOpenSettings()} title="Settings (Ctrl+,)">
             <Icon name="gear" />

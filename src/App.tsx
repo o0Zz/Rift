@@ -14,6 +14,7 @@ import {
   IS_WINDOWS,
   mergeSettings,
   resolveTheme,
+  toggledTheme,
   TAB_ROW_HEIGHT,
   type Action,
   wheelSteps,
@@ -1028,6 +1029,10 @@ function App() {
           filesShown={shown("explorer")}
           onToggleFiles={() => togglePanel("explorer")}
           onOpenSettings={() => setSettingsOpen(true)}
+          dark={theme() === "dark"}
+          onToggleTheme={() =>
+            changeSettings({ ...settings(), theme: toggledTheme(settings().theme, systemIsDark()) })
+          }
           filter={filter()}
           onFilter={setFilter}
           agents={agents()}

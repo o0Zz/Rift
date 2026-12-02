@@ -10,6 +10,7 @@ import {
   isValidShortcut,
   mergeSettings,
   resolveTheme,
+  toggledTheme,
   wheelSteps,
   zoomed,
 } from "./settings";
@@ -163,6 +164,13 @@ it("resolves the system theme", () => {
   expect(resolveTheme("system", true)).toBe("dark");
   expect(resolveTheme("system", false)).toBe("light");
   expect(resolveTheme("light", true)).toBe("light");
+});
+
+it("toggles to the other theme than the one shown, the system's included", () => {
+  expect(toggledTheme("dark", false)).toBe("light");
+  expect(toggledTheme("light", true)).toBe("dark");
+  expect(toggledTheme("system", true)).toBe("light");
+  expect(toggledTheme("system", false)).toBe("dark");
 });
 
 

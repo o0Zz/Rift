@@ -246,3 +246,8 @@ export function bind(keys: Keymap, action: Action, combo: string): { keys: Keyma
 export function resolveTheme(choice: ThemeChoice, systemDark: boolean): "dark" | "light" {
   return choice === "system" ? (systemDark ? "dark" : "light") : choice;
 }
+
+/** The sidebar's theme button: the other theme than the one shown (a "system" choice becomes explicit). */
+export function toggledTheme(choice: ThemeChoice, systemDark: boolean): "dark" | "light" {
+  return resolveTheme(choice, systemDark) === "dark" ? "light" : "dark";
+}
