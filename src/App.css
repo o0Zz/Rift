@@ -2068,21 +2068,6 @@ button.doc-tab {
   opacity: 1;
 }
 
-.doc-mode {
-  flex: none;
-  padding: 3px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  font-size: 12px;
-}
-
-.doc-mode:hover {
-  background: var(--hover);
-}
-
 /* A document fills the terminal area */
 
 .doc {

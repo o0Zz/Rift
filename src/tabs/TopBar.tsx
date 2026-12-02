@@ -7,7 +7,7 @@ import { limitsLabel, limitsTitle, type Limits } from "./usage";
 
 /**
  * Above the tab's terminal (like Warp): its title, or sub-tabs `Terminal | file × | ...` once it has documents;
- * Edit/Read for a Markdown one; the plan usage; + (new terminal), prompts, and the branch with its changes
+ * the plan usage; + (new terminal), the pencil (edit the shown Markdown file / the external editor), prompts, and the branch with its changes
  * (opens the git panel). Same height either way: showing sub-tabs never refits the terminal.
  */
 export function TopBar(p: {
@@ -25,6 +25,11 @@ export function TopBar(p: {
   onToggleMessages(): void;
   onToggleGit(): void;
 }) {
+  /** The shown document when it is Markdown: the pencil then edits it here instead of the external editor. */
+  const markdown = () => {
+    const doc = p.tab?.docs[p.tab.current];
+    return doc?.markdown ? doc : undefined;
+  };
   return (
     <div class="topbar">
       <Show when={p.tab?.docs.length ? p.tab : undefined} fallback={<span class="topbar-title">{p.tab ? displayTitle(p.tab) : ""}</span>}>
@@ -60,13 +65,6 @@ export function TopBar(p: {
           </div>
         )}
       </Show>
-      <Show when={p.tab?.docs[p.tab!.current]?.markdown && p.tab!.docs[p.tab!.current]}>
-        {(doc) => (
-          <button class="doc-mode" onClick={() => doc().toggleEdit()}>
-            {doc().editing ? "Read" : "Edit"}
-          </button>
-        )}
-      </Show>
       <Show when={limitsLabel(p.limits)}>
         {(label) => (
           <span class="usage" title={limitsTitle(p.limits)}>
@@ -77,7 +75,21 @@ export function TopBar(p: {
       <button class="icon-btn" onClick={() => p.onNewTerminal()} title="New terminal (Ctrl+Shift+K)">
         <Icon name="plus" />
       </button>
-      <button class="icon-btn" onClick={() => p.onOpenEditor()} title="Open the external editor (Ctrl+Shift+N)">
+      <button
+        class="icon-btn"
+        classList={{ on: !!markdown()?.editing }}
+        onClick={() => {
+          const doc = markdown();
+          doc ? doc.toggleEdit() : p.onOpenEditor();
+        }}
+        title={
+          markdown()
+            ? markdown()!.editing
+              ? "Back to reading"
+              : "Edit this Markdown file"
+            : "Open the external editor (Ctrl+Shift+N)"
+        }
+      >
         <Icon name="edit" />
       </button>
       <button class="icon-btn" classList={{ on: p.promptsShown }} onClick={() => p.onTogglePrompts()} title="Prompts (Ctrl+Shift+O)">
