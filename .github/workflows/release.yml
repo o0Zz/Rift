@@ -29,7 +29,7 @@ jobs:
             echo 'body<<RIFT_NOTES_END'
             echo '# Changelog'
             echo
-            git log --no-merges --format='- %s (%h)' "${prev:+$prev..}$GITHUB_REF_NAME"
+            git log --no-merges --format='- %s' "${prev:+$prev..}$GITHUB_REF_NAME"
             echo 'RIFT_NOTES_END'
           } >> "$GITHUB_OUTPUT"
 
