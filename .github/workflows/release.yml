@@ -2,7 +2,8 @@ name: Release
 
 # `git tag vX.Y.Z && git push --tags` triggers this workflow. The repo version stays 0.0.0: the build
 # version is the tag (X.Y.Z). Builds of later master commits are X.Y.Z+N (ci.yml). Each OS publishes its installers
-# on the same GitHub Release, plus its entry in latest.json (read by the in-app updater).
+# on the same GitHub Release, plus its entry in latest.json (read by the in-app updater). The release text is
+# the list of commits since the previous tag (`notes`).
 on:
   push:
     tags: ["v*"]
@@ -11,7 +12,29 @@ permissions:
   contents: write
 
 jobs:
+  # The release text: every commit since the previous vX.Y.Z tag (all of them for the first one).
+  notes:
+    runs-on: ubuntu-latest
+    outputs:
+      body: ${{ steps.log.outputs.body }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: log
+        shell: bash
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          {
+            echo 'body<<RIFT_NOTES_END'
+            echo '# Changelog'
+            echo
+            git log --no-merges --format='- %s (%h)' "${prev:+$prev..}$GITHUB_REF_NAME"
+            echo 'RIFT_NOTES_END'
+          } >> "$GITHUB_OUTPUT"
+
   release:
+    needs: notes
     strategy:
       fail-fast: false
       matrix:
@@ -67,9 +90,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Rift ${{ github.ref_name }}
-          releaseBody: |
-            Windows: Rift_*_x64-setup.exe. macOS: Rift_*_universal.dmg (unsigned: allow it once in System Settings > Privacy & Security). Linux: .AppImage or .deb.
-            Installed copies update themselves.
+          releaseBody: ${{ needs.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.build-args }}
