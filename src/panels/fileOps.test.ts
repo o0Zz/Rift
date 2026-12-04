@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { clipboardKey, fileManagerName, inRepo, isDeleteKey, isUnder, parentDir, repoPath, typeAhead, visibleRows, type Entry } from "./fileOps";
+import { clipboardKey, fileManagerName, inRepo, isDeleteKey, isUnder, outermost, parentDir, repoPath, rowRange, typeAhead, visibleRows, type Entry } from "./fileOps";
 
 it("deletes on Delete, and on Cmd+Backspace on macOS only", () => {
   expect(isDeleteKey({ key: "Delete", metaKey: false }, false)).toBe(true);
@@ -92,4 +92,21 @@ it("selects by typing, as File Explorer does", () => {
 it("turns a path git names into one in the repo, with the repo's separators", () => {
   expect(inRepo("C:\\dev\\rift\\", "src/a.ts")).toBe("C:\\dev\\rift\\src\\a.ts");
   expect(inRepo("/home/me/rift", "src/a.ts")).toBe("/home/me/rift/src/a.ts");
+});
+
+it("selects a range from the anchor to the clicked row, the clicked one last", () => {
+  const rows = ["a", "b", "c", "d"].map((name) => ({ name, dir: false, path: `/r/${name}`, parent: "/r" }));
+  const paths = (anchor: string | undefined, to: string) => rowRange(rows, anchor, to).map((r) => r.name);
+  expect(paths("/r/b", "/r/d")).toEqual(["b", "c", "d"]);
+  expect(paths("/r/d", "/r/b")).toEqual(["d", "c", "b"]);
+  expect(paths("/r/c", "/r/c")).toEqual(["c"]);
+  expect(paths(undefined, "/r/c")).toEqual(["c"]);
+  expect(paths("/r/gone", "/r/a")).toEqual(["a"]);
+  expect(paths("/r/a", "/r/gone")).toEqual([]);
+});
+
+it("acts on a picked folder once, not again on what it holds", () => {
+  const items = ["C:\\r\\src", "c:\\r\\SRC\\a.ts", "C:\\r\\srcx", "C:\\r\\b.md"].map((path) => ({ path }));
+  expect(outermost(items, true).map((i) => i.path)).toEqual(["C:\\r\\src", "C:\\r\\srcx", "C:\\r\\b.md"]);
+  expect(outermost([{ path: "/r/src" }, { path: "/r/SRC/a" }], false)).toHaveLength(2);
 });

@@ -87,6 +87,23 @@ export function visibleRows(root: string, listings: Map<string, Entry[] | string
 }
 
 /**
+ * Shift+click / Shift+arrow, as in File Explorer: the rows from `anchor` to `to` in screen order, `to` last (it
+ * becomes the focused one). Just `to` when the anchor is not shown.
+ */
+export function rowRange(rows: Row[], anchor: string | undefined, to: string): Row[] {
+  const a = rows.findIndex((r) => r.path === anchor);
+  const b = rows.findIndex((r) => r.path === to);
+  if (b < 0) return [];
+  if (a < 0) return [rows[b]];
+  return a <= b ? rows.slice(a, b + 1) : rows.slice(b, a + 1).reverse();
+}
+
+/** What a batch acts on: the picked items minus those inside another picked folder (it takes them along). */
+export function outermost<T extends { path: string }>(items: T[], ignoreCase = IS_WINDOWS || IS_MAC): T[] {
+  return items.filter((it) => !items.some((o) => o !== it && o.path !== it.path && isUnder(it.path, o.path, ignoreCase)));
+}
+
+/**
  * Type to select, as in File Explorer: the row whose name starts with `typed` (any case), searching down from the
  * selected one (`from`, -1 for none) and wrapping. Still matching, the selection stays; the same letter again
  * moves to the next name starting with it. -1 when no name matches.

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { invoke } from "@tauri-apps/api/core";
 import { createMenu, type MenuItem } from "../ui/Menu";
@@ -8,7 +8,10 @@ import { Icon } from "../ui/Icon";
 import { Loaded, PanelHead } from "../ui/Panel";
 import { PATH_DRAG_TYPE } from "../terminal/TermView";
 import { PromptDialog } from "../ui/PromptDialog";
-import { clipboardKey, FILE_MANAGER, isDeleteKey, isUnder, joinPath as join, parentDir, TRASH_NAME, typeAhead, visibleRows, type Entry } from "./fileOps";
+import { IS_MAC } from "../settings/settings";
+import { clipboardKey, FILE_MANAGER, isDeleteKey, isUnder, joinPath as join, outermost, parentDir, rowRange, TRASH_NAME, typeAhead, visibleRows, type Entry } from "./fileOps";
+
+type Pick = { path: string; parent: string };
 
 function FileIcon(p: { name: string; dir: boolean; open: boolean }) {
   if (p.dir) {
@@ -74,6 +77,8 @@ function RenameBox(p: { name: string; onDone(name: string): void }) {
  * A click opens a file in the tab (`onOpenFile`), a double-click in the external editor (`onEditFile`); a click
  * selects it: focus stays here, so Delete moves it to the trash and F2 renames it (`onDeleted` closes its documents either way). Keys as in
  * File Explorer: arrows move the selection (Right/Left open/close a folder), Enter opens, typing a name selects it.
+ * Several rows as in File Explorer too: Ctrl+click (Cmd on macOS) adds or removes one, Shift+click / Shift+arrows
+ * a range; Delete, Copy, Copy path and a drag onto a terminal then act on all of them.
  */
 export function Explorer(props: {
   root?: string;
@@ -94,7 +99,12 @@ export function Explorer(props: {
 }) {
   const [listings, setListings] = createSignal(new Map<string, Entry[] | string>());
   const [expanded, setExpanded] = createSignal(new Set<string>());
-  const [selected, setSelected] = createSignal<{ path: string; parent: string }>();
+  /** The selected rows, in the order picked; the last one has the focus (keys, F2, Ctrl+V). */
+  const [picked, setPicked] = createSignal<Pick[]>([]);
+  const selected = (): Pick | undefined => picked()[picked().length - 1];
+  const pickedPaths = createMemo(() => new Set(picked().map((p) => p.path)));
+  /** Where a Shift range starts: the last row clicked or moved to without Shift. */
+  let anchor: string | undefined;
   const menu = createMenu();
   let body!: HTMLDivElement;
 
@@ -123,18 +133,29 @@ export function Explorer(props: {
   }
   createEffect(on(() => props.refresh, refresh, { defer: true }));
 
-  async function remove(path: string, parent: string) {
-    const name = folderName(path);
-    if (!confirm(`Move ${name} to the ${TRASH_NAME}?`)) return;
-    try {
-      await invoke("fs_trash", { path });
-    } catch (e) {
-      return alert(`Could not delete ${name}: ${e}`);
+  /** The selection when `path` is in it, else just that row (a right-click or drag outside the selection). */
+  const batchFor = (path: string): Pick[] => (pickedPaths().has(path) ? picked() : picked().filter((p) => p.path === path));
+
+  async function remove(items: Pick[]) {
+    const top = outermost(items);
+    if (!top.length) return;
+    const what = top.length === 1 ? folderName(top[0].path) : `${top.length} items`;
+    if (!confirm(`Move ${what} to the ${TRASH_NAME}?`)) return;
+    const gone: string[] = [];
+    const failed: string[] = [];
+    for (const { path } of top) {
+      try {
+        await invoke("fs_trash", { path });
+        gone.push(path);
+      } catch (e) {
+        failed.push(`${folderName(path)}: ${e}`);
+      }
     }
-    setSelected(undefined);
-    setExpanded(new Set([...expanded()].filter((dir) => !isUnder(dir, path))));
-    load(parent);
-    props.onDeleted(path);
+    setPicked([]);
+    setExpanded(new Set([...expanded()].filter((dir) => !gone.some((path) => isUnder(dir, path)))));
+    for (const parent of new Set(top.map((t) => t.parent))) load(parent);
+    for (const path of gone) props.onDeleted(path);
+    if (failed.length) alert(`Could not delete:\n${failed.join("\n")}`);
   }
 
   /** Lists `dir` again, opened, and selects `path` in it. */
@@ -153,8 +174,10 @@ export function Explorer(props: {
     return dir ? sel.path : sel.parent;
   }
 
-  /** On the OS clipboard as a file: pastes here or in File Explorer / Finder. */
-  const copy = (path: string) => invoke("fs_copy", { paths: [path] }).catch((e) => alert(`Could not copy: ${e}`));
+  /** On the OS clipboard as files: pastes here or in File Explorer / Finder. */
+  const copy = (items: Pick[]) =>
+    invoke("fs_copy", { paths: outermost(items).map((p) => p.path) }).catch((e) => alert(`Could not copy: ${e}`));
+  const copyPaths = (items: Pick[]) => navigator.clipboard.writeText(items.map((p) => p.path).join("\n"));
 
   /** The clipboard's files (copied here or in the file manager), or its image as a PNG. */
   async function paste(dir: string) {
@@ -203,16 +226,36 @@ export function Explorer(props: {
   let typed = "";
   let typedAt = 0;
 
-  function select(row: { path: string; parent: string }) {
-    setSelected({ path: row.path, parent: row.parent });
-    body.querySelector(`[data-path="${CSS.escape(row.path)}"]`)?.scrollIntoView({ block: "nearest" });
+  function select(row: Pick) {
+    setPicked([{ path: row.path, parent: row.parent }]);
+    anchor = row.path;
+    reveal(row.path);
   }
+  const reveal = (path: string) => body.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" });
+
+  /** Shift+click / Shift+arrow: the rows from the anchor to `path`. */
+  function selectRange(path: string) {
+    const root = props.root;
+    if (!root) return;
+    const range = rowRange(visibleRows(root, listings(), expanded()), anchor, path);
+    setPicked(range.map((r) => ({ path: r.path, parent: r.parent })));
+    anchor ??= path;
+    reveal(path);
+  }
+
+  /** Ctrl+click (Cmd on macOS): adds the row, or takes it out. */
+  function toggleRow(row: Pick) {
+    anchor = row.path;
+    if (pickedPaths().has(row.path)) setPicked(picked().filter((p) => p.path !== row.path));
+    else setPicked([...picked(), row]);
+  }
+
 
   function onKey(e: KeyboardEvent) {
     const sel = selected();
     if (sel && isDeleteKey(e)) {
       e.preventDefault();
-      return remove(sel.path, sel.parent);
+      return remove(picked());
     }
     if (sel && e.key === "F2" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
@@ -221,7 +264,7 @@ export function Explorer(props: {
     const clip = clipboardKey(e);
     if (clip) {
       e.preventDefault();
-      if (clip === "copy") return sel && copy(sel.path);
+      if (clip === "copy") return sel && copy(picked());
       const dir = pasteDir();
       return dir && paste(dir);
     }
@@ -230,7 +273,12 @@ export function Explorer(props: {
     const rows = visibleRows(root, listings(), expanded());
     const i = rows.findIndex((r) => r.path === sel?.path);
     const row = rows[i];
-    const go = (j: number) => rows.length && select(rows[Math.max(0, Math.min(rows.length - 1, j))]);
+    const go = (j: number) => {
+      const to = rows[Math.max(0, Math.min(rows.length - 1, j))];
+      if (!to) return;
+      if (e.shiftKey && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) selectRange(to.path);
+      else select(to);
+    };
     if (e.key === "ArrowDown") go(i + 1);
     else if (e.key === "ArrowUp") go(i < 0 ? 0 : i - 1);
     else if (e.key === "Home") go(0);
@@ -264,7 +312,16 @@ export function Explorer(props: {
   });
 
   function fileMenu(e: MouseEvent, path: string, parent: string, dir: boolean) {
-    setSelected({ path, parent });
+    if (pickedPaths().has(path) && picked().length > 1) {
+      const items = picked();
+      return menu.open(e, [
+        { label: `Copy ${items.length} items`, icon: "copy", run: () => copy(items) },
+        { label: "Copy paths", icon: "copy", run: () => copyPaths(items) },
+        "separator",
+        { label: `Delete ${items.length} items (move to ${TRASH_NAME})`, icon: "trash", run: () => remove(items) },
+      ]);
+    }
+    select({ path, parent });
     menu.open(e, [
       ...(dir
         ? [
@@ -281,11 +338,11 @@ export function Explorer(props: {
           ] satisfies MenuItem[]),
       { label: `Reveal in ${FILE_MANAGER}`, icon: "folder", run: () => invoke("fs_reveal", { path }) },
       { label: "Rename… (F2)", icon: "edit", run: () => setRenaming(path) },
-      { label: "Copy", icon: "copy", run: () => copy(path) },
+      { label: "Copy", icon: "copy", run: () => copy([{ path, parent }]) },
       ...(dir ? [] : [{ label: "Paste", icon: "paste", run: () => paste(parent) } as const]),
       { label: "Copy path", icon: "copy", run: () => navigator.clipboard.writeText(path) },
       "separator",
-      { label: `Delete (move to ${TRASH_NAME})`, icon: "trash", run: () => remove(path, parent) },
+      { label: `Delete (move to ${TRASH_NAME})`, icon: "trash", run: () => remove([{ path, parent }]) },
     ]);
   }
 
@@ -302,20 +359,25 @@ export function Explorer(props: {
                 <>
                   <div
                     class="tree-row"
-                    classList={{ selected: selected()?.path === path }}
+                    classList={{ selected: pickedPaths().has(path) }}
                     style={{ "padding-left": `${p.depth * 12 + 8}px` }}
                     title={path}
                     draggable={renaming() !== path}
                     onDragStart={(e) => {
-                      e.dataTransfer!.setData(PATH_DRAG_TYPE, path);
-                      e.dataTransfer!.setData("text/plain", path);
+                      const paths = batchFor(path).map((p) => p.path).join("\n") || path;
+                      e.dataTransfer!.setData(PATH_DRAG_TYPE, paths);
+                      e.dataTransfer!.setData("text/plain", paths);
                       e.dataTransfer!.effectAllowed = "copy";
                     }}
                     data-path={path}
-                    onClick={() => {
-                      setSelected({ path, parent: p.dir });
-                      if (entry.dir) toggle(path);
-                      else props.onOpenFile(path);
+                    onClick={(e) => {
+                      if (e.shiftKey) selectRange(path);
+                      else if (IS_MAC ? e.metaKey : e.ctrlKey) toggleRow({ path, parent: p.dir });
+                      else {
+                        select({ path, parent: p.dir });
+                        if (entry.dir) toggle(path);
+                        else props.onOpenFile(path);
+                      }
                       body.focus({ preventScroll: true });
                     }}
                     onDblClick={() => !entry.dir && props.onEditFile(path)}

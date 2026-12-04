@@ -143,7 +143,7 @@ export class TermView {
       },
       true,
     );
-    // A path dragged from the files panel is typed in at the cursor (quoted when needed); a prompt from the
+    // Paths dragged from the files panel (one per line) are typed in at the cursor (quoted when needed); a prompt from the
     // prompts panel is pasted as is.
     this.el.addEventListener("dragover", (e) => {
       const types = e.dataTransfer?.types ?? [];
@@ -151,7 +151,7 @@ export class TermView {
     });
     this.el.addEventListener("drop", (e) => {
       const path = e.dataTransfer?.getData(PATH_DRAG_TYPE);
-      const text = path ? quotePath(path) + " " : e.dataTransfer?.getData(PROMPT_DRAG_TYPE);
+      const text = path ? path.split("\n").map(quotePath).join(" ") + " " : e.dataTransfer?.getData(PROMPT_DRAG_TYPE);
       if (!text) return;
       e.preventDefault();
       this.paste(text);
