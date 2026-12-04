@@ -977,7 +977,8 @@ body,
   background: var(--selection);
 }
 
-.panel-body:focus {
+.panel-body:focus,
+.git-files:focus {
   outline: none;
 }
 

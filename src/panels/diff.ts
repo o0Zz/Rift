@@ -9,10 +9,13 @@ export function diffLineClass(line: string): string {
 
 export type Change = { path: string; status: string; orig?: string; lines?: { added: number; deleted: number } };
 
-/** Checked files after a reload: unchecked ones stay unchecked, new ones come checked. */
+/**
+ * Checked files after a reload (`before` empty = a first load): unchecked ones stay unchecked, new ones come
+ * checked, except untracked files: committing one is a choice (a stray build output or log stays out).
+ */
 export function keepChecked(checked: Set<string>, before: Change[], after: Change[]): Set<string> {
   const known = new Set(before.map((c) => c.path));
-  return new Set(after.map((c) => c.path).filter((p) => checked.has(p) || !known.has(p)));
+  return new Set(after.filter((c) => checked.has(c.path) || (!known.has(c.path) && c.status !== "?")).map((c) => c.path));
 }
 
 /** A file's own change in a commit of its history, under its name then (`orig` before a rename). */
@@ -51,6 +54,8 @@ export function inRange(order: string[], picks: string[], hash: string): boolean
 /** The confirm before Discard: names one file, counts several, says what can and cannot be undone. */
 export function discardQuestion(changes: Change[], trash: string): string {
   const what = changes.length === 1 ? changes[0].path : `${changes.length} files`;
+  // Only files git does not know: a plain delete, as in File Explorer.
+  if (changes.every((c) => c.status === "?")) return `Move ${what} to the ${trash}?`;
   const isNew = (c: Change) => c.status === "?" || c.status === "A";
   const lost = changes.some((c) => !isNew(c));
   const fresh = changes.some(isNew);

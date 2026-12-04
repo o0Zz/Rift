@@ -11,10 +11,13 @@ it("fetches a repo at most once per window unless forced", () => {
   expect(fetchDue(last, "a", 2 + FETCH_EVERY)).toBe(true);
 });
 
-it("keeps the user's unchecks across a reload and checks new files", () => {
+it("keeps the user's unchecks across a reload and checks new files, untracked ones excepted", () => {
   const before = [{ path: "a", status: "M" }, { path: "b", status: "M" }, { path: "gone", status: "M" }];
   const after = [{ path: "a", status: "M" }, { path: "b", status: "M" }, { path: "new", status: "?" }];
-  expect([...keepChecked(new Set(["a", "gone"]), before, after)]).toEqual(["a", "new"]);
+  expect([...keepChecked(new Set(["a", "gone"]), before, after)]).toEqual(["a"]);
+  const added = [...after, { path: "m", status: "M" }, { path: "s", status: "A" }];
+  expect([...keepChecked(new Set(["a", "new"]), after, added)]).toEqual(["a", "new", "m", "s"]); // checked by hand: stays
+  expect([...keepChecked(new Set(), [], after)]).toEqual(["a", "b"]); // first load
 });
 
 it("finds a file's change in a commit, also where it was renamed", () => {
@@ -62,8 +65,10 @@ it("asks before discarding, saying what is lost and what goes to the trash", () 
     "Discard the changes to a.ts? Their changes are lost for good.",
   );
   expect(discardQuestion([{ path: "n.ts", status: "?" }], "Recycle Bin")).toBe(
-    "Discard the changes to n.ts? New files go to the Recycle Bin.",
+    "Move n.ts to the Recycle Bin?",
   );
+  expect(discardQuestion([{ path: "n.ts", status: "?" }, { path: "o.ts", status: "?" }], "Trash")).toBe("Move 2 files to the Trash?");
+  expect(discardQuestion([{ path: "n.ts", status: "A" }], "Trash")).toBe("Discard the changes to n.ts? New files go to the Trash.");
   expect(
     discardQuestion(
       [

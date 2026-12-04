@@ -12,7 +12,7 @@ import {
   pickCommits,
   type Change,
 } from "./diff";
-import { inRepo, TRASH_NAME } from "./fileOps";
+import { inRepo, isDeleteKey, TRASH_NAME } from "./fileOps";
 import { folderName } from "../tabs/layout";
 import { Icon } from "../ui/Icon";
 import { createMenu } from "../ui/Menu";
@@ -130,7 +130,7 @@ export function GitPanel(props: {
     if (id !== request) return;
     setChanges(result);
     const now = Array.isArray(result) ? result : [];
-    setChecked(keep ? keepChecked(checked(), before, now) : new Set(now.map((c) => c.path)));
+    setChecked(keep ? keepChecked(checked(), before, now) : keepChecked(new Set(), [], now));
     if (!keep || view() !== "changes") return;
     const still = now.find((c) => c.path === open?.path);
     if (still) show(still);
@@ -282,7 +282,9 @@ export function GitPanel(props: {
     menu.open(e, [
       ...(canOpen(change, pending) ? [{ label: "Open", run: () => openFile(change) }] : []),
       { label: "Show history of this file", run: () => historyOf(change.path) },
-      ...(pending ? [{ label: "Discard changes…", run: () => discard([change]) }] : []),
+      ...(pending
+        ? [{ label: change.status === "?" ? `Delete (move to ${TRASH_NAME})` : "Discard changes…", run: () => discard([change]) }]
+        : []),
     ]);
   }
 
@@ -433,7 +435,18 @@ export function GitPanel(props: {
           when={view() === "history"}
           fallback={
             <>
-            <div class="git-files" style={sized(filesHeight())}>
+            <div
+              class="git-files"
+              style={sized(filesHeight())}
+              tabIndex={-1}
+              onKeyDown={(e) => {
+                // Delete on the clicked file (its diff shown), as in File Explorer; not from a checkbox.
+                const sel = selected();
+                if (e.target !== e.currentTarget || !sel || !isDeleteKey(e) || !list().some((c) => c.path === sel.path)) return;
+                e.preventDefault();
+                discard([sel]);
+              }}
+            >
               <Loaded value={changes()}>
                 {() => (
                   <Show when={list().length} fallback={<div class="tree-note">No changes</div>}>
