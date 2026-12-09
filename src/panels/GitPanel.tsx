@@ -73,8 +73,9 @@ export function GitPanel(props: {
   onHeadChanged?(): void;
 }) {
   const [view, setView] = createSignal<"changes" | "history">("changes");
-  // Heights of the commit list and the file list, once dragged (until then CSS sizes them).
+  // Heights of the commit list, its message and the file list, once dragged (until then CSS sizes them).
   const [logHeight, setLogHeight] = createSignal<number>();
+  const [infoHeight, setInfoHeight] = createSignal<number>();
   const [filesHeight, setFilesHeight] = createSignal<number>();
   const sized = (h: number | undefined) => (h === undefined ? {} : { height: `${h}px`, "max-height": "none" });
   const handle = (h: () => number | undefined, set: (h: number) => void) => (
@@ -524,7 +525,8 @@ export function GitPanel(props: {
               <>
               <Show when={picked1()}>
                 {(c) => (
-                  <div class="git-commit-info">
+                  <>
+                  <div class="git-commit-info" style={sized(infoHeight())}>
                     <div class="git-commit-meta">
                       <b>{c().author}</b> &lt;{c().email}&gt; · {c().when} ({c().date})
                     </div>
@@ -533,6 +535,8 @@ export function GitPanel(props: {
                       <Show when={c().body}>{"\n\n" + c().body}</Show>
                     </div>
                   </div>
+                  {handle(infoHeight, setInfoHeight)}
+                  </>
                 )}
               </Show>
               <div class="git-files" style={sized(filesHeight())}>

@@ -1227,7 +1227,8 @@ body,
 /* The picked commit: author, date and its whole message (scrolls when long). */
 .git-commit-info {
   flex: none;
-  max-height: 30%;
+  /* The author line and the subject; a longer message scrolls, or drag the handle under it. */
+  max-height: calc(2lh + 16px);
   overflow: auto;
   padding: 6px 12px;
   border-bottom: 1px solid var(--line-soft);
