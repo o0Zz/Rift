@@ -918,6 +918,7 @@ function App() {
           onUnpin={() => panelTab() && pinGit(panelTab()!, undefined)}
           behind={panelTab()?.stats?.behind}
           agent={agents()[0]?.name}
+          pullRebase={settings().pullRebase}
           refresh={git.refresh()}
           onRecheck={() => panelTab()?.cwd && readHead(panelTab()!)}
           showHistory={historyAsk()}

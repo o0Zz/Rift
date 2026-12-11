@@ -42,6 +42,8 @@ export type Settings = {
   editor: string;
   /** Ask before opening a hyperlink a program printed (its text may hide where it goes). */
   confirmLinks: boolean;
+  /** The git panel's Pull: `--rebase --autostash`; off = the user's git config. */
+  pullRebase: boolean;
   /** Height of a sidebar tab row. */
   tabSize: TabSize;
   /** Text scale of the sidebar, panels and documents (1 = normal); terminals use `fontSize`. Ctrl+wheel over one. */
@@ -134,6 +136,7 @@ export const DEFAULTS: Settings = {
   docs: "single",
   editor: "",
   confirmLinks: true,
+  pullRebase: true,
   tabSize: "comfortable",
   scale: { sidebar: 1, files: 1, git: 1, prompts: 1, docs: 1 },
   keys: DEFAULT_KEYS,
@@ -156,6 +159,7 @@ export function mergeSettings(saved: unknown): Settings {
     docs: s.docs === "tabs" ? "tabs" : DEFAULTS.docs,
     editor: typeof s.editor === "string" ? s.editor.trim() : DEFAULTS.editor,
     confirmLinks: typeof s.confirmLinks === "boolean" ? s.confirmLinks : DEFAULTS.confirmLinks,
+    pullRebase: typeof s.pullRebase === "boolean" ? s.pullRebase : DEFAULTS.pullRebase,
     tabSize: s.tabSize && s.tabSize in TAB_ROW_HEIGHT ? s.tabSize : DEFAULTS.tabSize,
     scale: Object.fromEntries(
       SCALED.map((area) => {

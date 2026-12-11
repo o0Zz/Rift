@@ -65,6 +65,8 @@ export function GitPanel(props: {
   onRecheck(): void;
   /** Asked from the files panel: History of this file (path from the repo root). A new object each time. */
   showHistory?: { file: string };
+  /** Pull with `--rebase --autostash` (setting), else the user's git config. */
+  pullRebase: boolean;
   /** The agent ✨ Generate sends the diff to (the first one used on this machine). */
   agent?: string;
   onClose(): void;
@@ -269,7 +271,7 @@ export function GitPanel(props: {
 
   async function pull() {
     // Even a failed pull changes the repo: a conflict leaves a merge in progress and files to resolve.
-    await act("pull", () => invoke<string>("git_pull", { root: props.root }));
+    await act("pull", () => invoke<string>("git_pull", { root: props.root, rebase: props.pullRebase }));
     headMoved();
   }
 

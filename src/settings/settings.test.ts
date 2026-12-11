@@ -134,7 +134,7 @@ describe("mergeSettings", () => {
   it("falls back to defaults for missing or invalid values", () => {
     expect(mergeSettings(null)).toEqual(DEFAULTS);
     expect(DEFAULTS.fontSize).toBe(12);
-    const s = mergeSettings({ theme: "neon", fontSize: 200, fontFamily: " ", docs: "x", editor: 3, confirmLinks: "no", tabSize: "huge", keys: { newTab: "oops" } });
+    const s = mergeSettings({ theme: "neon", fontSize: 200, fontFamily: " ", docs: "x", editor: 3, confirmLinks: "no", pullRebase: 1, tabSize: "huge", keys: { newTab: "oops" } });
     expect(s).toEqual(DEFAULTS);
   });
 
@@ -145,6 +145,7 @@ describe("mergeSettings", () => {
       docs: "tabs",
       editor: " notepad++ ",
       confirmLinks: false,
+      pullRebase: false,
       tabSize: "large",
       keys: { newTab: ["Alt+N"], closeTab: [] },
     });
@@ -153,6 +154,7 @@ describe("mergeSettings", () => {
     expect(s.docs).toBe("tabs");
     expect(s.editor).toBe("notepad++");
     expect(s.confirmLinks).toBe(false);
+    expect(s.pullRebase).toBe(false);
     expect(s.fontSize).toBe(12);
     expect(s.keys.newTab).toEqual(["Alt+N"]);
     expect(s.keys.closeTab).toEqual([]);

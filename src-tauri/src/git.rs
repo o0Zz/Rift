@@ -586,10 +586,16 @@ pub fn push(root: &Path) -> Result<String> {
     Ok(summary(&out, "Pushed"))
 }
 
-/// `git pull`, with the user's own settings (merge or rebase): git explains when it cannot. Then the
+/// `git pull`: `rebase` = `--rebase --autostash` (local commits replayed on top, uncommitted changes set aside
+/// and put back), else the user's own settings (merge or rebase). Git explains when it cannot. Then the
 /// submodules move to the commits it brought, new ones cloned (`submodule update --init --recursive`).
-pub fn pull(root: &Path) -> Result<String> {
-    let out = check(git(root, &["pull"])?)?;
+pub fn pull(root: &Path, rebase: bool) -> Result<String> {
+    let args: &[&str] = if rebase {
+        &["pull", "--rebase", "--autostash"]
+    } else {
+        &["pull"]
+    };
+    let out = check(git(root, args)?)?;
     if root.join(".gitmodules").exists() {
         check(git(
             root,
@@ -1483,9 +1489,30 @@ three
         fetch(r).unwrap();
         assert_eq!(stats(r).unwrap().behind, 1);
 
-        pull(r).unwrap();
+        pull(r, false).unwrap();
         assert_eq!(log(r, 1, None).unwrap()[0].subject, "third");
         assert_eq!(stats(r).unwrap().behind, 0);
+
+        // Both sides move, with an uncommitted change here: rebased on top, no merge commit, change kept.
+        std::fs::write(other.join("gone.txt"), "theirs\n").unwrap();
+        run(&other, &["commit", "-q", "-am", "fourth"]);
+        push(&other).unwrap();
+        std::fs::write(r.join("new.txt"), "mine\n").unwrap();
+        run(r, &["add", "new.txt"]);
+        run(r, &["commit", "-q", "-m", "mine"]);
+        std::fs::write(r.join("kept.txt"), "dirty\n").unwrap();
+        pull(r, true).unwrap();
+        let subjects: Vec<_> = log(r, 3, None)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.subject)
+            .collect();
+        assert_eq!(subjects, ["mine", "fourth", "third"]);
+        assert!(
+            std::fs::read_to_string(r.join("kept.txt"))
+                .unwrap()
+                .starts_with("dirty")
+        );
     }
 
     #[test]
@@ -1523,7 +1550,7 @@ three
         run(&t.join("lib"), &[&allow[..], &["pull", "-q"]].concat());
         run(t, &["commit", "-q", "-am", "bump lib"]);
 
-        pull(&clone).unwrap();
+        pull(&clone, false).unwrap();
         assert!(
             clone.join("lib/new.txt").exists(),
             "lib at the commit the pull brought"

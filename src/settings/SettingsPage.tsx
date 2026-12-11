@@ -214,6 +214,24 @@ export function SettingsPage(props: {
                 </div>
                 <div class="setting">
                   <label>
+                    Pull in the git panel
+                    <span class="setting-sub">
+                      Rebase replays your local commits on top of the remote ones (no merge commit) and sets
+                      uncommitted changes aside meanwhile (--rebase --autostash). Git config follows pull.rebase.
+                    </span>
+                  </label>
+                  <div class="segmented">
+                    <For each={[[true, "Rebase"], [false, "Git config"]] as const}>
+                      {([value, label]) => (
+                        <button classList={{ on: props.settings.pullRebase === value }} onClick={() => set({ pullRebase: value })}>
+                          {label}
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </div>
+                <div class="setting">
+                  <label>
                     Updates · Rift {version()}
                     <span class="setting-sub">
                       {updateNote() ??

@@ -587,8 +587,8 @@ async fn git_fetch(root: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn git_pull(root: String) -> Result<String, String> {
-    git::pull(root.as_ref()).map_err(err)
+async fn git_pull(root: String, rebase: bool) -> Result<String, String> {
+    git::pull(root.as_ref(), rebase).map_err(err)
 }
 
 /// History panel: the last 200 commits (enough to browse; no paging until someone needs it),
