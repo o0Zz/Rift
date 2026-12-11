@@ -12,7 +12,8 @@ import {
   pickCommits,
   type Change,
 } from "./diff";
-import { inRepo, isDeleteKey, TRASH_NAME } from "./fileOps";
+import { clickPick, inRepo, isDeleteKey, TRASH_NAME } from "./fileOps";
+import { IS_MAC } from "../settings/settings";
 import { folderName } from "../tabs/layout";
 import { Icon } from "../ui/Icon";
 import { createMenu } from "../ui/Menu";
@@ -84,6 +85,11 @@ export function GitPanel(props: {
   const [changes, setChanges] = createSignal<Change[] | string>();
   const [checked, setChecked] = createSignal(new Set<string>());
   const [selected, setSelected] = createSignal<Change>();
+  /** Changed files picked for a batch (Ctrl/Shift+click), as in File Explorer; apart from the commit checks. */
+  const [rows, setRows] = createSignal<Change[]>([]);
+  const rowPaths = createMemo(() => new Set(rows().map((r) => r.path)));
+  /** Where a Shift range starts: the last file clicked without Shift. */
+  let anchor: string | undefined;
   const [diff, setDiff] = createSignal<string>();
   const [message, setMessage] = createSignal("");
   const [busy, setBusy] = createSignal<Busy>();
@@ -132,6 +138,7 @@ export function GitPanel(props: {
     setChanges(result);
     const now = Array.isArray(result) ? result : [];
     setChecked(keep ? keepChecked(checked(), before, now) : keepChecked(new Set(), [], now));
+    setRows(keep ? now.filter((c) => rowPaths().has(c.path)) : []);
     if (!keep || view() !== "changes") return;
     const still = now.find((c) => c.path === open?.path);
     if (still) show(still);
@@ -278,8 +285,32 @@ export function GitPanel(props: {
   const canOpen = (change: Change, pending?: boolean) => !!pending && !!props.root && change.status !== "D";
   const openFile = (change: Change) => props.root && props.onOpenFile(inRepo(props.root, change.path));
 
+  /** The picked changed files, in list order. */
+  const batch = () => list().filter((c) => rowPaths().has(c.path));
+
+  /** A click on a file's name: its diff; a pending one is also picked (Ctrl adds, Shift a range). */
+  function clickFile(e: MouseEvent, change: Change, pending?: boolean) {
+    if (pending) {
+      const how = e.shiftKey ? "range" : (IS_MAC ? e.metaKey : e.ctrlKey) ? "toggle" : "one";
+      setRows(clickPick(list(), rows(), anchor, change.path, how));
+      if (how !== "range" || !anchor) anchor = change.path;
+    }
+    show(change);
+  }
+
   /** `pending`: a change not committed yet, which can also be discarded or opened. */
   function fileMenu(e: MouseEvent, change: Change, pending?: boolean) {
+    const items = batch();
+    if (pending && rowPaths().has(change.path) && items.length > 1) {
+      const label = items.every((c) => c.status === "?")
+        ? `Delete ${items.length} files (move to ${TRASH_NAME})`
+        : `Discard changes to ${items.length} files…`;
+      return menu.open(e, [{ label, run: () => discard(items) }]);
+    }
+    if (pending) {
+      setRows([change]);
+      anchor = change.path;
+    }
     menu.open(e, [
       ...(canOpen(change, pending) ? [{ label: "Open", run: () => openFile(change) }] : []),
       { label: "Show history of this file", run: () => historyOf(change.path) },
@@ -342,7 +373,7 @@ export function GitPanel(props: {
   const FileRow = (p: { change: Change; check?: boolean }) => (
     <div
       class="git-file"
-      classList={{ active: selected()?.path === p.change.path }}
+      classList={{ active: p.check ? rowPaths().has(p.change.path) : selected()?.path === p.change.path }}
       title={p.change.path}
       onContextMenu={(e) => fileMenu(e, p.change, p.check)}
     >
@@ -361,7 +392,13 @@ export function GitPanel(props: {
           )}
         </Show>
       </span>
-      <span class="git-path" onClick={() => show(p.change)} onDblClick={() => canOpen(p.change, p.check) && openFile(p.change)}>
+      <span
+        class="git-path"
+        // Shift+click would also select the page's text.
+        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+        onClick={(e) => clickFile(e, p.change, p.check)}
+        onDblClick={() => canOpen(p.change, p.check) && openFile(p.change)}
+      >
         <bdo dir="ltr">{p.change.path}</bdo>
       </span>
     </div>
@@ -441,11 +478,11 @@ export function GitPanel(props: {
               style={sized(filesHeight())}
               tabIndex={-1}
               onKeyDown={(e) => {
-                // Delete on the clicked file (its diff shown), as in File Explorer; not from a checkbox.
-                const sel = selected();
-                if (e.target !== e.currentTarget || !sel || !isDeleteKey(e) || !list().some((c) => c.path === sel.path)) return;
+                // Delete on the picked files, as in File Explorer; not from a checkbox.
+                const items = batch();
+                if (e.target !== e.currentTarget || !items.length || !isDeleteKey(e)) return;
                 e.preventDefault();
-                discard([sel]);
+                discard(items);
               }}
             >
               <Loaded value={changes()}>

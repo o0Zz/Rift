@@ -429,6 +429,12 @@ export function Explorer(props: {
         class="panel-body"
         ref={body}
         tabIndex={-1}
+        // A click on empty space unselects, as in File Explorer: Ctrl+V then pastes into the root.
+        onClick={(e) => {
+          if ((e.target as Element).closest(".tree-row")) return;
+          setPicked([]);
+          anchor = undefined;
+        }}
         onContextMenu={(e) => {
           const root = props.root;
           if (root && !(e.target as Element).closest(".tree-row")) menu.open(e, [openInFileManager(root), ...folderItems(root)]);

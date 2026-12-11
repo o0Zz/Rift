@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { clipboardKey, fileManagerName, inRepo, isDeleteKey, isUnder, outermost, parentDir, repoPath, rowRange, typeAhead, visibleRows, type Entry } from "./fileOps";
+import { clickPick, clipboardKey, fileManagerName, inRepo, isDeleteKey, isUnder, outermost, parentDir, repoPath, rowRange, typeAhead, visibleRows, type Entry } from "./fileOps";
 
 it("deletes on Delete, and on Cmd+Backspace on macOS only", () => {
   expect(isDeleteKey({ key: "Delete", metaKey: false }, false)).toBe(true);
@@ -103,6 +103,17 @@ it("selects a range from the anchor to the clicked row, the clicked one last", (
   expect(paths(undefined, "/r/c")).toEqual(["c"]);
   expect(paths("/r/gone", "/r/a")).toEqual(["a"]);
   expect(paths("/r/a", "/r/gone")).toEqual([]);
+});
+
+it("picks rows on a click: alone, Ctrl adds or takes out, Shift takes the range from the anchor", () => {
+  const rows = ["a", "b", "c", "d"].map((path) => ({ path }));
+  const pick = (picked: string[], anchor: string | undefined, path: string, how: "range" | "toggle" | "one") =>
+    clickPick(rows, picked.map((path) => ({ path })), anchor, path, how).map((r) => r.path);
+  expect(pick(["a", "b"], "a", "c", "one")).toEqual(["c"]);
+  expect(pick(["a"], "a", "c", "toggle")).toEqual(["a", "c"]);
+  expect(pick(["a", "c"], "c", "a", "toggle")).toEqual(["c"]);
+  expect(pick(["b"], "b", "d", "range")).toEqual(["b", "c", "d"]);
+  expect(pick(["a"], "a", "gone", "one")).toEqual(["a"]);
 });
 
 it("acts on a picked folder once, not again on what it holds", () => {

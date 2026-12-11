@@ -586,9 +586,18 @@ pub fn push(root: &Path) -> Result<String> {
     Ok(summary(&out, "Pushed"))
 }
 
-/// `git pull`, with the user's own settings (merge or rebase): git explains when it cannot.
+/// `git pull`, with the user's own settings (merge or rebase): git explains when it cannot. Then the
+/// submodules move to the commits it brought, new ones cloned (`submodule update --init --recursive`).
 pub fn pull(root: &Path) -> Result<String> {
-    Ok(summary(&check(git(root, &["pull"])?)?, "Pulled"))
+    let out = check(git(root, &["pull"])?)?;
+    if root.join(".gitmodules").exists() {
+        check(git(
+            root,
+            &["submodule", "update", "--init", "--recursive"],
+        )?)
+        .map_err(|e| anyhow::anyhow!("Pulled, but the submodules were not updated: {e}"))?;
+    }
+    Ok(summary(&out, "Pulled"))
 }
 
 /// `git fetch` in the background, so "behind" counts what the remote has now. Must never ask anything:
@@ -1477,6 +1486,48 @@ three
         pull(r).unwrap();
         assert_eq!(log(r, 1, None).unwrap()[0].subject, "third");
         assert_eq!(stats(r).unwrap().behind, 0);
+    }
+
+    #[test]
+    fn pull_updates_submodules() {
+        let sub = repo();
+        let top = repo();
+        let parent = tempfile::tempdir().unwrap();
+        let (s, t) = (sub.path(), top.path());
+        let sub_arg = s.to_string_lossy().into_owned();
+        // Git refuses local paths for submodules unless allowed.
+        let allow = ["-c", "protocol.file.allow=always"];
+        run(
+            t,
+            &[&allow[..], &["submodule", "add", "-q", &sub_arg, "lib"]].concat(),
+        );
+        run(t, &["commit", "-q", "-m", "add lib"]);
+        let clone = parent.path().join("clone");
+        let clone_arg = clone.to_string_lossy().into_owned();
+        let top_arg = t.to_string_lossy().into_owned();
+        let args = [
+            &allow[..],
+            &["clone", "-q", "--recurse-submodules", &top_arg, &clone_arg],
+        ]
+        .concat();
+        run(parent.path(), &args);
+        // The fetch the update runs inside the submodule reads that repo's config.
+        run(
+            &clone.join("lib"),
+            &["config", "protocol.file.allow", "always"],
+        );
+
+        std::fs::write(s.join("new.txt"), "new\n").unwrap();
+        run(s, &["add", "."]);
+        run(s, &["commit", "-q", "-m", "new"]);
+        run(&t.join("lib"), &[&allow[..], &["pull", "-q"]].concat());
+        run(t, &["commit", "-q", "-am", "bump lib"]);
+
+        pull(&clone).unwrap();
+        assert!(
+            clone.join("lib/new.txt").exists(),
+            "lib at the commit the pull brought"
+        );
     }
 
     #[test]
