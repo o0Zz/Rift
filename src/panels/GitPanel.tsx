@@ -55,7 +55,7 @@ const fetched = new Map<string, number>();
 export function GitPanel(props: {
   root?: string;
   branch?: string;
-  /** Folder the tab's git follows instead of its terminal's ("Use for git panel"); `onUnpin` goes back. */
+  /** Folder the tab's git follows instead of its terminal's ("Set as git root"); `onUnpin` goes back. */
   pinned?: string;
   onUnpin(): void;
   /** Commits the upstream has that we do not (badge on Pull). */

@@ -311,6 +311,9 @@ export function Explorer(props: {
     run: () => invoke("fs_open", { path: dir }),
   });
 
+  /** The tab's git (panel, branch, stats) follows this folder's repo instead of the terminal's. */
+  const setGitRoot = (dir: string): MenuItem => ({ label: "Set as git root", icon: "branch", run: () => props.onUseForGit(dir) });
+
   function fileMenu(e: MouseEvent, path: string, parent: string, dir: boolean) {
     if (pickedPaths().has(path) && picked().length > 1) {
       const items = picked();
@@ -328,7 +331,7 @@ export function Explorer(props: {
             openInFileManager(path),
             ...folderItems(path),
             { label: "Set as root", icon: "folder", run: () => props.onRoot(path) } as const,
-            { label: "Use for git panel", icon: "branch", run: () => props.onUseForGit(path) } as const,
+            setGitRoot(path),
           ]
         : [
             { label: "Open", icon: "file", run: () => props.onOpenFile(path) },
@@ -437,7 +440,7 @@ export function Explorer(props: {
         }}
         onContextMenu={(e) => {
           const root = props.root;
-          if (root && !(e.target as Element).closest(".tree-row")) menu.open(e, [openInFileManager(root), ...folderItems(root)]);
+          if (root && !(e.target as Element).closest(".tree-row")) menu.open(e, [openInFileManager(root), ...folderItems(root), setGitRoot(root)]);
         }}
         onKeyDown={onKey}
       >

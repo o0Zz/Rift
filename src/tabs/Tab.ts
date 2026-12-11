@@ -59,7 +59,7 @@ export class Tab {
   /** Git repository root containing the main shell's folder (or `gitDir`), and its branch (.git/HEAD at each prompt). */
   get root() { return this.f.root.get(); }
   set root(v) { this.f.root.set(v); }
-  /** Folder the tab's repo is read from instead of its terminal's ("Use for git panel"); saved. */
+  /** Folder the tab's repo is read from instead of its terminal's ("Set as git root"); saved. */
   get gitDir() { return this.f.gitDir.get(); }
   set gitDir(v) { this.f.gitDir.set(v); }
   /** Folder the files panel shows instead of the default (its ".."); forgotten when the terminal changes folder. */
