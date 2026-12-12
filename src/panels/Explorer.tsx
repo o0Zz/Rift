@@ -125,9 +125,10 @@ export function Explorer(props: {
     if (!listings().has(dir)) load(dir);
   }
 
+  /** Re-reads the root and open folders in place (no "…" meanwhile); closed ones are read again when opened. */
   function refresh() {
-    setListings(new Map());
     const root = props.root;
+    setListings(new Map([...listings()].filter(([dir]) => dir === root || expanded().has(dir))));
     if (root) load(root);
     for (const dir of expanded()) load(dir);
   }

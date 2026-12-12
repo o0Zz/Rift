@@ -205,7 +205,7 @@ function App() {
     }, 150);
   });
   const git = createGitWatch({ panelShows: (root) => shown("git") && panelTab()?.root === root });
-  const [filesRefresh, setFilesRefresh] = createSignal(0); // bumped to reload the files panel (F5)
+  const [filesRefresh, setFilesRefresh] = createSignal(0); // bumped to reload the files panel (F5, an agent done)
   // Keep the spare shell in the active tab's folder, so a new tab there (which opens in the same
   // folder) is instant. Only once the tab and its folder stay put: each move costs a shell start.
   let prewarmTimer = 0;
@@ -568,6 +568,9 @@ function App() {
     if (shell.status === "done" && tab.cwd) readHead(tab);
     // Finished in the repo the git panel shows (any tab): it reloads now to show the agent's changes.
     git.agentMoved(tab.root, shell.status === "done");
+    // Same for the files panel when it shows the agent's folder: it may have created or deleted files.
+    if (shell.status === "done" && tab.filesRoot && tab.filesRoot === panelTab()?.filesRoot && shown("explorer"))
+      setFilesRefresh(filesRefresh() + 1);
     // A terminal panel's shell is in front only while its panel is shown.
     const visible = active() === tab && windowFocused() && (shell.place === "main" || shown(shell.place));
     if (visible) fadeDoneWhenSeen(tab);
