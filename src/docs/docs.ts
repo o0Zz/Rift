@@ -1,6 +1,7 @@
 import { batch } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { Tab } from "../tabs/Tab";
+import type { Spot } from "./editor";
 import { DocView } from "./DocView";
 import { afterClose, placeDoc } from "./place";
 
@@ -34,14 +35,19 @@ export function createDocs(o: { host(): HTMLElement; active(): Tab | undefined; 
     tab.shown.focus();
   }
 
-  function open(path: string, tab = o.active(), fromLink = false) {
+  /** `at`: the text to select (a search result), in the editor. */
+  function open(path: string, tab = o.active(), fromLink = false, at?: Spot) {
     if (!tab) return;
     const { index, replace } = placeDoc(tab.docs, tab.current, path, o.single());
-    if (index < tab.docs.length && !replace) return show(tab, index);
+    if (index < tab.docs.length && !replace) {
+      if (at) tab.docs[index].goTo(at);
+      return show(tab, index);
+    }
     const docs = [...tab.docs];
     const [old] = docs.splice(index, replace ? 1 : 0, make(tab, path, fromLink));
     old?.dispose();
     tab.docs = docs;
+    if (at) docs[index].goTo(at);
     show(tab, index);
   }
 

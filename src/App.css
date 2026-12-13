@@ -677,7 +677,8 @@ body,
 
 /* Text scale per panel (Ctrl+wheel over it, settings `scale`); sizes inside are in em of this. The header
    keeps the normal size, so headers of panes side by side stay aligned. */
-.panel.explorer {
+.panel.explorer,
+.panel.search {
   font-size: calc(13px * var(--scale-files, 1));
 }
 
@@ -1042,6 +1043,93 @@ body,
 .tree-note.error {
   color: var(--error);
   white-space: pre-wrap;
+}
+
+/* Search panel: a box with its options, then results per file (name, folder, count) and their lines. */
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 4px;
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  outline: none;
+  background: var(--input-bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.search-box input:focus {
+  border-color: var(--accent);
+}
+
+.search-opt {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.search-summary {
+  padding-top: 0;
+}
+
+.search-file {
+  padding-left: 4px;
+  padding-right: 8px;
+}
+
+.search-name {
+  color: var(--fg-bright);
+}
+
+.search-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-dim);
+  font-size: 0.9em;
+}
+
+.search-count {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--line);
+  color: var(--fg-dim);
+  font-size: 0.85em;
+}
+
+.search-hit {
+  gap: 8px;
+  padding-left: 22px;
+  padding-right: 8px;
+}
+
+.search-line {
+  flex: none;
+  min-width: 2.5em;
+  color: var(--fg-dim);
+  font-size: 0.85em;
+  text-align: right;
+}
+
+.search-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.search-text mark {
+  border-radius: 2px;
+  background: var(--on-bg);
+  outline: 1px solid var(--accent);
+  color: var(--fg-strong);
 }
 
 .git-files {

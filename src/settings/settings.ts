@@ -19,6 +19,7 @@ export const ACTIONS = {
   focusDown: "Focus the pane below",
   nextAttention: "Next tab that needs me",
   find: "Find in terminal",
+  search: "Search in files",
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   zoomReset: "Reset zoom",
@@ -68,8 +69,8 @@ export const IS_MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.
 export const IS_WINDOWS = typeof navigator !== "undefined" && /Win/i.test(navigator.platform);
 
 /**
- * Default shortcuts. Windows/Linux: Ctrl+T/W/F belong to the shell (Ctrl+W deletes a word), hence the
- * Shift variants. macOS: Cmd never reaches the shell, so the native Cmd+T/W/F are free.
+ * Default shortcuts. Windows/Linux: Ctrl+T/W belong to the shell (Ctrl+W deletes a word), hence the
+ * Shift variants; Ctrl+F is Find all the same (user's choice). macOS: Cmd never reaches the shell, so the native Cmd+T/W/F are free.
  */
 export function defaultKeys(mac: boolean): Keymap {
   if (mac) {
@@ -91,6 +92,7 @@ export function defaultKeys(mac: boolean): Keymap {
       focusDown: ["Ctrl+Alt+ArrowDown"],
       nextAttention: ["Cmd+Shift+U"],
       find: ["Cmd+F"],
+      search: ["Cmd+Shift+F"],
       zoomIn: ["Cmd+=", "Cmd++", "Cmd+Shift++"],
       zoomOut: ["Cmd+-"],
       zoomReset: ["Cmd+0"],
@@ -115,7 +117,8 @@ export function defaultKeys(mac: boolean): Keymap {
     focusUp: ["Alt+ArrowUp"],
     focusDown: ["Alt+ArrowDown"],
     nextAttention: ["Ctrl+Shift+U"],
-    find: ["Ctrl+Shift+F"], // Ctrl+F is the shell's (bash: forward one character)
+    find: ["Ctrl+F"], // user's choice, taken from the shell (bash, PowerShell: forward one character)
+    search: ["Ctrl+Shift+F"],
     zoomIn: ["Ctrl+=", "Ctrl++", "Ctrl+Shift++"],
     zoomOut: ["Ctrl+-"],
     zoomReset: ["Ctrl+0"],

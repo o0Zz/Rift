@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { Editor } from "./editor";
+import type { Editor, Spot } from "./editor";
 import { dirOf, isImage } from "./place";
 import { folderName } from "../tabs/layout";
 
@@ -24,6 +24,8 @@ export class DocView {
   private mtime = 0;
   private editor?: Editor;
   private timer = 0;
+  /** Text to select once the editor is there (`goTo`). */
+  private spot?: Spot;
 
   constructor(
     host: HTMLElement,
@@ -70,6 +72,15 @@ export class DocView {
   focus() {
     if (this.editor) this.editor.focus();
     else this.el.focus();
+  }
+
+  /** Selects `at` in the editor (a search result); a Markdown file leaves the reader for it. */
+  goTo(at: Spot) {
+    if (this.editor) return this.editor.select(at);
+    this.spot = at;
+    if (this.editing) return; // the editor comes with the first read
+    this.editingSig[1](true);
+    if (this.loaded) void this.loaded.then(() => this.render());
   }
 
   /** Reader ↔ editor (Markdown). Unsaved edits stay in the text the reader shows. */
@@ -156,6 +167,11 @@ export class DocView {
         onChange: () => this.dirtySig[1](true),
         onSave: () => void this.save(),
       });
+      if (this.spot) {
+        this.editor.select(this.spot);
+        this.spot = undefined;
+        if (this.el.style.display !== "none") this.editor.focus(); // as when it was already open (docs.show)
+      }
     } else {
       const { localImage, renderMarkdown } = await import("./markdown");
       const page = document.createElement("article");

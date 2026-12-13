@@ -9,6 +9,7 @@ pub mod mcp;
 mod process;
 mod pty;
 mod scrollback;
+mod search;
 mod session;
 mod settings;
 mod shell;
@@ -491,6 +492,22 @@ async fn fs_rename(path: String, name: String) -> Result<String, String> {
         .map_err(err)
 }
 
+/// The Search panel: `text` in every file under `root` (see `search.rs`). A newer search stops this one.
+#[tauri::command]
+async fn fs_search(
+    root: String,
+    text: String,
+    case: bool,
+    word: bool,
+) -> Result<search::Found, String> {
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let mine = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
+    let re = search::pattern(&text, case, word).map_err(err)?;
+    Ok(search::search(root.as_ref(), &re, &|| {
+        LATEST.load(Ordering::SeqCst) != mine
+    }))
+}
+
 /// Puts files on the OS clipboard (File Explorer / Finder can paste them).
 #[tauri::command]
 async fn fs_copy(paths: Vec<String>) -> Result<(), String> {
@@ -859,6 +876,7 @@ pub fn run() {
             mcp_status,
             mcp_set,
             fs_list,
+            fs_search,
             fs_open,
             editor_open,
             fs_read_text,

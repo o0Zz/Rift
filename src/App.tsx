@@ -54,6 +54,7 @@ import { cloneBase, clonePlan } from "./tabs/clone";
 import { GitPanel } from "./panels/GitPanel";
 import { Prompts } from "./panels/Prompts";
 import { Messages } from "./panels/Messages";
+import { Search } from "./panels/Search";
 import { createMessaging, type McpCall } from "./messages/messaging";
 import {
   addPrompt,
@@ -104,6 +105,8 @@ function App() {
   createEffect(on(() => settings().shell, (id) => invoke("shell_set_default", { id: id || null }), { defer: true }));
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [finding, setFinding] = createSignal(false);
+  // Ctrl+Shift+F: the Search panel shows and its box takes the focus.
+  const [searchFocus, setSearchFocus] = createSignal(0);
   // The last shell the user typed in: Find searches it (a terminal panel's shell, or the tab's own).
   let focusedShell: Shell | undefined;
   const [filter, setFilter] = createSignal<TabFilter>("all");
@@ -530,7 +533,7 @@ function App() {
     sizes: () => sizes,
   });
   const panelName = (id: PanelId) =>
-    isTerminal(id) ? `Terminal ${id.slice(5)}` : ({ explorer: "Files", git: "Git", prompts: "Prompts", messages: "Messages", main: "Terminal" } as const)[id];
+    isTerminal(id) ? `Terminal ${id.slice(5)}` : ({ explorer: "Files", search: "Search", git: "Git", prompts: "Prompts", messages: "Messages", main: "Terminal" } as const)[id];
 
   // Agent messaging: whether its MCP server is in the agents' configs (Settings), and the messages themselves.
   const [mcp, setMcp] = createSignal<{ id: string; name: string; installed: boolean }[]>();
@@ -716,6 +719,10 @@ function App() {
     focusDown: () => focusPane("down"),
     settings: () => setSettingsOpen(true),
     find: () => setFinding(true),
+    search: () => {
+      setPanes(showPanel(panes(), "search"));
+      setSearchFocus(searchFocus() + 1);
+    },
     renameTab: () => active() && setRenameRequest({ tab: active()! }),
     zoomIn: () => zoomFocused(1),
     zoomOut: () => zoomFocused(-1),
@@ -740,6 +747,8 @@ function App() {
     if (!action) return;
     // In the files panel, F2 renames the selected file (as in File Explorer), not the tab.
     if (action === "renameTab" && e.key === "F2" && (e.target as Element).closest?.(".explorer")) return;
+    // In a document, Find is the editor's own (CodeMirror's search).
+    if (action === "find" && (e.target as Element).closest?.(".doc")) return;
     // Capture phase: handled before xterm sees the key.
     e.preventDefault();
     e.stopPropagation();
@@ -871,6 +880,16 @@ function App() {
             if (shown("git")) git.reload();
           }}
           onClose={() => togglePanel("explorer")}
+        />
+      );
+    }
+    if (id === "search") {
+      return (
+        <Search
+          root={panelTab()?.filesRoot}
+          focus={searchFocus()}
+          onOpen={(path, hit) => docs.open(path, undefined, false, hit)}
+          onClose={() => togglePanel("search")}
         />
       );
     }

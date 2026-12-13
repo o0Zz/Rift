@@ -44,7 +44,9 @@ const theme = EditorView.theme({
   ".cm-panels": { backgroundColor: "var(--side)", color: "var(--fg)" },
 });
 
-export type Editor = { text(): string; focus(): void; destroy(): void };
+/** A place in the text: 1-based line, then the UTF-16 column and length of what to select. */
+export type Spot = { line: number; col: number; len: number };
+export type Editor = { text(): string; focus(): void; select(at: Spot): void; destroy(): void };
 
 export function createEditor(
   parent: HTMLElement,
@@ -90,6 +92,14 @@ export function createEditor(
   return {
     text: () => view.state.doc.toString(),
     focus: () => view.focus(),
+    select: ({ line, col, len }) => {
+      const l = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
+      const from = Math.min(l.from + col, l.to);
+      view.dispatch({
+        selection: { anchor: from, head: Math.min(from + len, l.to) },
+        effects: EditorView.scrollIntoView(from, { y: "center" }),
+      });
+    },
     destroy: () => view.destroy(),
   };
 }

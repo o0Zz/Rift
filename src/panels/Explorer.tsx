@@ -13,7 +13,7 @@ import { clipboardKey, FILE_MANAGER, isDeleteKey, isUnder, joinPath as join, out
 
 type Pick = { path: string; parent: string };
 
-function FileIcon(p: { name: string; dir: boolean; open: boolean }) {
+export function FileIcon(p: { name: string; dir: boolean; open: boolean }) {
   if (p.dir) {
     return (
       <svg class="file-icon" viewBox="0 0 16 16" width="16" height="16">

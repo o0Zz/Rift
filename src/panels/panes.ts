@@ -3,8 +3,8 @@
 // "main" (the tab's own terminal and documents) is one leaf like the others, always there, alone in its group.
 // Pure: unit-tested in panes.test.ts.
 
-/** Files, git, prompts and messages always exist; terminals (`term:<n>`) only while their shell runs. */
-const FIXED = ["explorer", "git", "prompts", "messages"] as const;
+/** Files, search, git, prompts and messages always exist; terminals (`term:<n>`) only while their shell runs. */
+const FIXED = ["explorer", "search", "git", "prompts", "messages"] as const;
 export type PanelId = (typeof FIXED)[number] | `term:${number}` | "main";
 export const isTerminal = (id: PanelId): id is `term:${number}` => id.startsWith("term:");
 /** `shown` undefined = the group is closed (it keeps its place, the others take its room). */
@@ -23,7 +23,7 @@ export const DEFAULT_PANES: Split = {
   id: "root",
   dir: "row",
   children: [
-    { id: "g1", panels: ["explorer"] },
+    { id: "g1", panels: ["explorer", "search"] },
     { id: MAIN, panels: ["main"], shown: "main" },
     { id: "g2", panels: ["git", "prompts", "messages"] },
   ],
@@ -184,7 +184,7 @@ export function nextPane(boxes: Box[], from: number, dir: "left" | "right" | "up
 }
 
 /**
- * Any saved shape → a valid tree: files, git, prompts and main exactly once, unknown panels and terminals (their
+ * Any saved shape → a valid tree: every fixed panel and main exactly once, unknown panels and terminals (their
  * shells are not restored) dropped, empty splits gone. No valid tree: the default one.
  */
 export function mergePanes(saved: unknown): Pane {
@@ -224,7 +224,11 @@ export function mergePanes(saved: unknown): Pane {
     return { ...p, id };
   })!;
   const missing = FIXED.filter((p) => !placed.has(p));
-  for (const p of missing) root = insert(root, p, { pane: "root", at: p === "explorer" ? "left" : "right" });
-  for (const p of missing) root = setGroup(root, p, () => undefined);
+  for (const p of missing) {
+    // Search joins the files panel's group, as a tab; the others go to a side, closed.
+    const files: Group | undefined = p === "search" ? groupOf(root, "explorer") : undefined;
+    if (files) root = mapTree(root, (g): Pane => (g === files ? { ...files, panels: [...files.panels, p] } : g))!;
+    else root = setGroup(insert(root, p, { pane: "root", at: p === "explorer" ? "left" : "right" }), p, () => undefined);
+  }
   return root;
 }

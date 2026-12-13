@@ -50,7 +50,8 @@ describe("actionFor with the default keys", () => {
     expect(actionFor({ key: "ArrowLeft", ctrlKey: false, shiftKey: false, altKey: true, metaKey: false }, DEFAULT_KEYS)).toBe("focusLeft");
     expect(actionFor({ key: "ArrowDown", ctrlKey: false, shiftKey: false, altKey: true, metaKey: false }, DEFAULT_KEYS)).toBe("focusDown");
     expect(actionFor(key("U", { shift: true }), DEFAULT_KEYS)).toBe("nextAttention");
-    expect(actionFor(key("F", { shift: true }), DEFAULT_KEYS)).toBe("find");
+    expect(actionFor(key("F", { shift: true }), DEFAULT_KEYS)).toBe("search");
+    expect(actionFor(key("f"), DEFAULT_KEYS)).toBe("find");
     expect(actionFor(key("="), DEFAULT_KEYS)).toBe("zoomIn");
     expect(actionFor(key("+"), DEFAULT_KEYS)).toBe("zoomIn"); // numeric keypad
     expect(actionFor(key("-"), DEFAULT_KEYS)).toBe("zoomOut");
@@ -60,7 +61,7 @@ describe("actionFor with the default keys", () => {
   });
 
   it("leaves shell keys alone", () => {
-    for (const k of ["w", "t", "c", "v", "r", "f", "u"]) expect(actionFor(key(k), DEFAULT_KEYS)).toBeUndefined();
+    for (const k of ["w", "t", "c", "v", "r", "u"]) expect(actionFor(key(k), DEFAULT_KEYS)).toBeUndefined();
     expect(actionFor(key("PageDown", { ctrl: false }), DEFAULT_KEYS)).toBeUndefined();
     expect(actionFor(key("PageDown", { alt: true }), DEFAULT_KEYS)).toBeUndefined();
   });
@@ -94,6 +95,7 @@ describe("macOS", () => {
     expect(actionFor(cmd("t"), mac, true)).toBe("newTab");
     expect(actionFor(cmd("w"), mac, true)).toBe("closeTab");
     expect(actionFor(cmd("f"), mac, true)).toBe("find");
+    expect(actionFor(cmd("F", true), mac, true)).toBe("search");
     expect(actionFor(cmd("}", true), mac, true)).toBe("nextTab");
     expect(actionFor(cmd(","), mac, true)).toBe("settings");
     expect(actionFor({ key: "c", ctrlKey: true, shiftKey: false, altKey: false, metaKey: false }, mac, true)).toBeUndefined();
