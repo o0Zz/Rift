@@ -537,7 +537,7 @@ export function GitPanel(props: {
                       <div
                         class="git-commit"
                         classList={{ active: inRange(order(), picks(), commit.hash) }}
-                        title={`${commit.short} · ${commit.author} · ${commit.date}\nShift+click another commit to see the whole range`}
+                        title={`${commit.short} · ${commit.author} · ${commit.date}\n${commit.subject}`}
                         // Shift+click would also select the page's text.
                         onMouseDown={(e) => e.shiftKey && e.preventDefault()}
                         onClick={(e) => pick(commit.hash, e.shiftKey)}
