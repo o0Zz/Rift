@@ -51,6 +51,11 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Rift's own executable: what agents' hooks and MCP entries, and the Explorer menu, run.
+fn exe() -> Result<PathBuf, String> {
+    std::env::current_exe().map_err(err)
+}
+
 /// A repository to clone in a new tab: `git clone <url> <name>` in its folder, then `cd <name>`.
 #[derive(serde::Deserialize)]
 struct CloneInto {
@@ -301,7 +306,7 @@ fn agent_running(
 
 #[tauri::command(async)]
 fn agent_integrations(harnesses: State<Harnesses>) -> Result<Vec<Integration>, String> {
-    let exe = std::env::current_exe().map_err(err)?;
+    let exe = exe()?;
     Ok(harnesses
         .0
         .iter()
@@ -319,7 +324,7 @@ fn agent_integrations(harnesses: State<Harnesses>) -> Result<Vec<Integration>, S
 /// Writes the agent's hook config (e.g. ~/.claude/settings.json). Only called from the user's explicit click.
 #[tauri::command(async)]
 fn agent_install(harnesses: State<Harnesses>, id: String) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(err)?;
+    let exe = exe()?;
     harnesses
         .get(&id)
         .ok_or("unknown agent")?
@@ -393,7 +398,7 @@ struct McpAgent {
 /// The agents used here, and whether each runs Rift's MCP server.
 #[tauri::command(async)]
 fn mcp_status(harnesses: State<Harnesses>) -> Result<Vec<McpAgent>, String> {
-    let exe = std::env::current_exe().map_err(err)?;
+    let exe = exe()?;
     let used = harnesses.0.iter().filter(|h| h.detected());
     Ok(used
         .map(|h| McpAgent {
@@ -407,7 +412,7 @@ fn mcp_status(harnesses: State<Harnesses>) -> Result<Vec<McpAgent>, String> {
 /// Adds or removes Rift's MCP server in every used agent's config. Only called from the user's click.
 #[tauri::command(async)]
 fn mcp_set(harnesses: State<Harnesses>, on: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(err)?;
+    let exe = exe()?;
     let failed: Vec<String> = harnesses
         .0
         .iter()
@@ -682,7 +687,7 @@ fn startup_dir() -> Option<String> {
 fn explorer_menu_installed() -> Result<Option<bool>, String> {
     #[cfg(windows)]
     {
-        let exe = std::env::current_exe().map_err(err)?;
+        let exe = exe()?;
         Ok(Some(explorer_menu::ExplorerMenu::default().installed(&exe)))
     }
     // `None`: no Explorer menu on this OS (the settings section is hidden).
@@ -697,8 +702,7 @@ fn explorer_menu_set(enabled: bool) -> Result<(), String> {
     {
         let menu = explorer_menu::ExplorerMenu::default();
         if enabled {
-            menu.install(&std::env::current_exe().map_err(err)?)
-                .map_err(err)
+            menu.install(&exe()?).map_err(err)
         } else {
             menu.uninstall().map_err(err)
         }

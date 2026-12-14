@@ -64,8 +64,8 @@ pub struct Lines {
 
 /// `git diff --numstat -z` -> lines per path ("12\t3\tpath\0", a rename "12\t3\t\0old\0new\0"); binary files
 /// ("-\t-") left out.
-fn parse_numstat(text: &str) -> std::collections::HashMap<String, Lines> {
-    let mut lines = std::collections::HashMap::new();
+fn parse_numstat(text: &str) -> HashMap<String, Lines> {
+    let mut lines = HashMap::new();
     let mut fields = text.split('\0');
     while let Some(field) = fields.next() {
         let mut parts = field.splitn(3, '\t');
@@ -117,13 +117,60 @@ fn git_with_input(
     args: &[&str],
     input: Option<&[u8]>,
 ) -> Result<std::process::Output> {
+    crate::process::output(
+        command(root, args),
+        input.unwrap_or_default(),
+        GIT_TIMEOUT,
+        "git",
+    )
+}
+
+/// `git args` in `root`, never waiting on a terminal prompt nobody sees (push/pull): it fails, or the
+/// credential helper's own window asks.
+fn command(root: &Path, args: &[&str]) -> std::process::Command {
     let mut cmd = crate::process::command("git");
     cmd.current_dir(root)
         .args(args)
-        // Never wait on a terminal prompt nobody sees (push/pull): fail, or let the credential helper's
-        // own window ask.
         .env("GIT_TERMINAL_PROMPT", "0");
-    crate::process::output(cmd, input.unwrap_or_default(), GIT_TIMEOUT, "git")
+    cmd
+}
+
+/// Runs git; a failure is an error holding what git said.
+fn run(root: &Path, args: &[&str]) -> Result<std::process::Output> {
+    check(git(root, args)?)
+}
+
+/// What git printed.
+fn stdout(out: &std::process::Output) -> std::borrow::Cow<'_, str> {
+    String::from_utf8_lossy(&out.stdout)
+}
+
+/// The paths of `files` (`(path, untracked)`) that are untracked, or those that are not.
+fn paths(files: &[(String, bool)], untracked: bool) -> Vec<&str> {
+    files
+        .iter()
+        .filter(|(_, u)| *u == untracked)
+        .map(|(p, _)| p.as_str())
+        .collect()
+}
+
+/// A `git diff` against HEAD, or against the index before the first commit (no HEAD yet).
+fn diff_head(root: &Path, options: &[&str], paths: &[&str]) -> Result<std::process::Output> {
+    let args = |base: &'static str| {
+        [
+            &["--no-optional-locks", "diff"][..],
+            options,
+            &[base, "--"],
+            paths,
+        ]
+        .concat()
+    };
+    let out = git(root, &args("HEAD"))?;
+    if out.status.success() {
+        Ok(out)
+    } else {
+        git(root, &args("--cached"))
+    }
 }
 
 fn check(out: std::process::Output) -> Result<std::process::Output> {
@@ -159,11 +206,7 @@ pub fn commit(root: &Path, files: &[(String, bool)], message: &str) -> Result<St
     }
     // New files must be added first; `commit --only` takes care of everything git already tracks.
     // --literal-pathspecs: `[id].tsx` is a file name, not a glob.
-    let new_files: Vec<&str> = files
-        .iter()
-        .filter(|(_, untracked)| *untracked)
-        .map(|(p, _)| p.as_str())
-        .collect();
+    let new_files = paths(files, true);
     if !new_files.is_empty() {
         git_paths(root, &["--literal-pathspecs", "add"], new_files)?;
     }
@@ -172,7 +215,7 @@ pub fn commit(root: &Path, files: &[(String, bool)], message: &str) -> Result<St
         &["--literal-pathspecs", "commit", "--only", "-m", message],
         files.iter().map(|(p, _)| p.as_str()),
     )?;
-    let text = String::from_utf8_lossy(&out.stdout);
+    let text = stdout(&out);
     Ok(text.lines().next().unwrap_or_default().to_string())
 }
 
@@ -184,7 +227,7 @@ pub fn discard(root: &Path, files: &[(String, bool)]) -> Result<()> {
         bail!("No file selected");
     }
     // In the index, not in HEAD: added, or the new side of a rename (--no-renames splits it into D + A).
-    let out = check(git(
+    let out = run(
         root,
         &[
             "diff",
@@ -194,8 +237,8 @@ pub fn discard(root: &Path, files: &[(String, bool)]) -> Result<()> {
             "--diff-filter=A",
             "-z",
         ],
-    )?)?;
-    let text = String::from_utf8_lossy(&out.stdout);
+    )?;
+    let text = stdout(&out);
     let added: std::collections::HashSet<&str> =
         text.split('\0').filter(|p| !p.is_empty()).collect();
     let staged_new: Vec<&str> = files
@@ -278,28 +321,29 @@ fn parse_ahead_behind(text: &str) -> (u32, u32) {
 
 /// Both git commands run in parallel (~80 ms on Windows, mostly git's process start).
 pub fn stats(root: &Path) -> Result<Stats> {
-    let diff_root = root.to_path_buf();
-    let diff = std::thread::spawn(move || {
-        git(
-            &diff_root,
-            &["--no-optional-locks", "diff", "HEAD", "--shortstat"],
-        )
+    let (status, diff) = std::thread::scope(|s| {
+        let diff = s.spawn(|| {
+            git(
+                root,
+                &["--no-optional-locks", "diff", "HEAD", "--shortstat"],
+            )
+        });
+        let status = run(
+            root,
+            &[
+                "--no-optional-locks",
+                "status",
+                "--porcelain=v2",
+                "--branch",
+                "--untracked-files=no",
+            ],
+        );
+        (status, diff.join())
     });
-    let status = check(git(
-        root,
-        &[
-            "--no-optional-locks",
-            "status",
-            "--porcelain=v2",
-            "--branch",
-            "--untracked-files=no",
-        ],
-    )?)?;
-    let diff = diff
-        .join()
-        .map_err(|_| anyhow::anyhow!("git diff panicked"))??;
-    let (added, deleted) = parse_shortstat(&String::from_utf8_lossy(&diff.stdout));
-    let (ahead, behind) = parse_ahead_behind(&String::from_utf8_lossy(&status.stdout));
+    let status = status?;
+    let diff = diff.map_err(|_| anyhow::anyhow!("git diff panicked"))??;
+    let (added, deleted) = parse_shortstat(&stdout(&diff));
+    let (ahead, behind) = parse_ahead_behind(&stdout(&status));
     Ok(Stats {
         added,
         deleted,
@@ -337,9 +381,9 @@ pub fn worktree_add(root: &Path, branch: &str) -> Result<PathBuf> {
     .status
     .success();
     if exists {
-        check(git(root, &["worktree", "add", &target, branch])?)?;
+        run(root, &["worktree", "add", &target, branch])?;
     } else {
-        check(git(root, &["worktree", "add", "-b", branch, &target])?)?;
+        run(root, &["worktree", "add", "-b", branch, &target])?;
     }
     Ok(path)
 }
@@ -366,19 +410,14 @@ pub fn clone_commands(url: &str, name: &str) -> Result<[String; 2]> {
 /// Diff of several files, for an AI commit message: capped at `max` bytes. Tracked files in one git call
 /// per hundred paths (a command line has a length limit), untracked ones one by one.
 pub fn diff_many(root: &Path, changes: &[(String, bool)], max: usize) -> Result<String> {
-    let tracked: Vec<&str> = changes
-        .iter()
-        .filter(|(_, untracked)| !untracked)
-        .map(|(p, _)| p.as_str())
-        .collect();
     let mut all = String::new();
-    for paths in tracked.chunks(100) {
-        all.push_str(&diff_tracked(root, paths)?);
+    for some in paths(changes, false).chunks(100) {
+        all.push_str(&diff_tracked(root, some)?);
         if all.len() > max {
             return Ok(truncated(all, max));
         }
     }
-    for (path, _) in changes.iter().filter(|(_, untracked)| *untracked) {
+    for path in paths(changes, true) {
         all.push_str(&diff(root, path, true)?);
         if all.len() > max {
             return Ok(truncated(all, max));
@@ -402,28 +441,16 @@ fn truncated(mut text: String, max: usize) -> String {
 
 /// Changed files with their line counts. The numstat runs in parallel with the status: no extra wait.
 pub fn status(root: &Path) -> Result<Vec<Change>> {
-    let numstat_root = root.to_path_buf();
-    let numstat = std::thread::spawn(move || {
-        let args = |base: &[&'static str]| {
-            [
-                &["--no-optional-locks", "diff", "--numstat", "-z", "-M"][..],
-                base,
-            ]
-            .concat()
-        };
-        let out = git(&numstat_root, &args(&["HEAD"])).ok()?;
-        let out = if out.status.success() {
-            out
-        } else {
-            git(&numstat_root, &args(&["--cached"])).ok()? // no commit yet
-        };
-        Some(parse_numstat(&String::from_utf8_lossy(&out.stdout)))
+    let (out, numstat) = std::thread::scope(|s| {
+        let numstat = s.spawn(|| diff_head(root, &["--numstat", "-z", "-M"], &[]));
+        let out = run(
+            root,
+            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        );
+        (out, numstat.join())
     });
-    let out = check(git(
-        root,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-    )?)?;
-    let text = String::from_utf8_lossy(&out.stdout);
+    let out = out?;
+    let text = stdout(&out);
     let mut fields = text.split('\0').filter(|f| !f.is_empty());
     let mut changes = Vec::new();
     while let Some(entry) = fields.next() {
@@ -450,7 +477,11 @@ pub fn status(root: &Path) -> Result<Vec<Change>> {
             lines: None,
         });
     }
-    let counts = numstat.join().ok().flatten().unwrap_or_default();
+    let counts = numstat
+        .ok()
+        .and_then(Result::ok)
+        .map(|out| parse_numstat(&stdout(&out)))
+        .unwrap_or_default();
     // Many new files (an unignored build folder) would mean reading them all: only the first ones are counted.
     let mut untracked = 0;
     for change in &mut changes {
@@ -469,7 +500,7 @@ pub fn status(root: &Path) -> Result<Vec<Change>> {
 const MAX_DIFF: usize = 512 * 1024;
 
 fn capped_diff(out: &std::process::Output) -> String {
-    truncated(String::from_utf8_lossy(&out.stdout).into_owned(), MAX_DIFF)
+    truncated(stdout(out).into_owned(), MAX_DIFF)
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -482,7 +513,7 @@ pub struct Branch {
 
 /// Local branches, then remote branches not checked out locally; each most recently committed first.
 pub fn branches(root: &Path) -> Result<Vec<Branch>> {
-    let out = check(git(
+    let out = run(
         root,
         &[
             "for-each-ref",
@@ -491,8 +522,8 @@ pub fn branches(root: &Path) -> Result<Vec<Branch>> {
             "refs/heads",
             "refs/remotes",
         ],
-    )?)?;
-    let text = String::from_utf8_lossy(&out.stdout);
+    )?;
+    let text = stdout(&out);
     let mut local = Vec::new();
     let mut remote = Vec::new();
     for line in text.lines() {
@@ -531,38 +562,34 @@ pub fn branches(root: &Path) -> Result<Vec<Branch>> {
 }
 
 fn valid_branch(root: &Path, name: &str) -> Result<()> {
-    check(git(root, &["check-ref-format", "--branch", name])?).context("invalid branch name")?;
+    run(root, &["check-ref-format", "--branch", name]).context("invalid branch name")?;
     Ok(())
 }
 
 /// Switches to an existing local branch. Git refuses (and says why) if local changes would be lost.
 pub fn switch(root: &Path, branch: &str) -> Result<()> {
     valid_branch(root, branch)?;
-    check(git(root, &["switch", branch])?)?;
+    run(root, &["switch", branch])?;
     Ok(())
 }
 
 /// Switches to remote branch `origin/x` through a new local branch `x` tracking it.
 pub fn track(root: &Path, remote_branch: &str) -> Result<()> {
     valid_branch(root, remote_branch)?;
-    check(git(root, &["switch", "--track", remote_branch])?)?;
+    run(root, &["switch", "--track", remote_branch])?;
     Ok(())
 }
 
 /// Creates `branch` from the current commit and switches to it (local changes come along).
 pub fn create_branch(root: &Path, branch: &str) -> Result<()> {
     valid_branch(root, branch)?;
-    check(git(root, &["switch", "-c", branch])?)?;
+    run(root, &["switch", "-c", branch])?;
     Ok(())
 }
 
 /// Last line git printed (push/pull talk on stderr), as a short summary.
 fn summary(out: &std::process::Output, fallback: &str) -> String {
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let text = format!("{}\n{}", stdout(out), String::from_utf8_lossy(&out.stderr));
     text.lines()
         .map(str::trim)
         .rfind(|l| !l.is_empty())
@@ -576,12 +603,12 @@ pub fn push(root: &Path) -> Result<String> {
         .status
         .success();
     let out = if has_upstream {
-        check(git(root, &["push"])?)?
+        run(root, &["push"])?
     } else {
-        let remotes = check(git(root, &["remote"])?)?;
-        let remotes = String::from_utf8_lossy(&remotes.stdout);
+        let remotes = run(root, &["remote"])?;
+        let remotes = stdout(&remotes);
         let remote = remotes.lines().next().context("no remote to push to")?;
-        check(git(root, &["push", "-u", remote, "HEAD"])?)?
+        run(root, &["push", "-u", remote, "HEAD"])?
     };
     Ok(summary(&out, "Pushed"))
 }
@@ -595,13 +622,10 @@ pub fn pull(root: &Path, rebase: bool) -> Result<String> {
     } else {
         &["pull"]
     };
-    let out = check(git(root, args)?)?;
+    let out = run(root, args)?;
     if root.join(".gitmodules").exists() {
-        check(git(
-            root,
-            &["submodule", "update", "--init", "--recursive"],
-        )?)
-        .map_err(|e| anyhow::anyhow!("Pulled, but the submodules were not updated: {e}"))?;
+        run(root, &["submodule", "update", "--init", "--recursive"])
+            .map_err(|e| anyhow::anyhow!("Pulled, but the submodules were not updated: {e}"))?;
     }
     Ok(summary(&out, "Pulled"))
 }
@@ -609,11 +633,8 @@ pub fn pull(root: &Path, rebase: bool) -> Result<String> {
 /// `git fetch` in the background, so "behind" counts what the remote has now. Must never ask anything:
 /// no terminal or credential-manager prompt, ssh in batch mode (unless the user set their own ssh command).
 pub fn fetch(root: &Path) -> Result<()> {
-    let mut cmd = crate::process::command("git");
-    cmd.current_dir(root)
-        .args(["fetch", "--quiet"])
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never");
+    let mut cmd = command(root, &["fetch", "--quiet"]);
+    cmd.env("GCM_INTERACTIVE", "never");
     let own_ssh = std::env::var_os("GIT_SSH_COMMAND").is_some()
         || std::env::var_os("GIT_SSH").is_some()
         || git(root, &["config", "core.sshCommand"])?.status.success();
@@ -661,7 +682,7 @@ impl Graph {
     fn read(root: &Path) -> Option<Graph> {
         let limit = format!("-n{}", NUMBERED_MAX + 1);
         let out = git(root, &["rev-list", "--parents", &limit, "HEAD"]).ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
+        let text = stdout(&out);
         let lines: Vec<Vec<&str>> = text.lines().map(|l| l.split(' ').collect()).collect();
         if !out.status.success() || lines.len() > NUMBERED_MAX {
             return None;
@@ -789,7 +810,7 @@ pub fn log(root: &Path, max: usize, file: Option<&str>) -> Result<Vec<Commit>> {
             Ok(Vec::new())
         };
     }
-    Ok(String::from_utf8_lossy(&out.stdout)
+    Ok(stdout(&out)
         .split('\x1e')
         .filter_map(|record| {
             let f: Vec<_> = record.trim_start_matches('\n').split('\x1f').collect();
@@ -847,54 +868,54 @@ fn before(root: &Path, oldest: &str) -> Result<String> {
         &["rev-parse", "--verify", "--quiet", &format!("{oldest}^")],
     )?;
     Ok(if parent.status.success() {
-        String::from_utf8_lossy(&parent.stdout).trim().to_string()
+        stdout(&parent).trim().to_string()
     } else {
         "4b825dc642cb6eb9a060e54bf8d69288fbee4904".into() // git's empty tree
     })
+}
+
+/// Runs the git command showing what commit `to` changed, or the commits after `base` up to `to` (see `before`),
+/// with `options` and for `path` only if given. `show` also works for the first commit, which has no parent
+/// to diff against. A merge is compared with its first parent (what the merge brought in, like GitHub): the
+/// default combined diff lists cleanly merged files but shows no line of them.
+fn compare(
+    root: &Path,
+    base: Option<&str>,
+    to: &str,
+    options: &[&str],
+    path: Option<&str>,
+) -> Result<std::process::Output> {
+    let mut args = match base {
+        Some(_) => vec!["diff"],
+        None => vec!["show", "--format=", "--diff-merges=first-parent"],
+    };
+    args.extend(options);
+    args.push("-M");
+    args.extend(base);
+    args.push(to);
+    if let Some(path) = path {
+        args.extend(["--", path]);
+    }
+    run(root, &args)
 }
 
 /// Files changed by commit `to` (`from` None), or by the commits `from` (oldest) to `to`, both included.
 pub fn commit_files(root: &Path, from: Option<&str>, to: &str) -> Result<Vec<Change>> {
     valid_rev(to)?;
     let base = from.map(|from| before(root, from)).transpose()?;
+    let base = base.as_deref();
     // Names and line counts: one git command each, in parallel.
-    let run = |format: &'static str| {
-        let root = root.to_path_buf();
-        let to = to.to_string();
-        let base = base.clone();
-        std::thread::spawn(move || {
-            let out = match &base {
-                Some(base) => git(&root, &["diff", format, "-z", "-M", base, &to])?,
-                // `show` also works for the first commit, which has no parent to diff against. A merge is
-                // compared with its first parent (what the merge brought in, like GitHub): the default
-                // combined diff lists cleanly merged files but shows no line of them.
-                None => git(
-                    &root,
-                    &[
-                        "show",
-                        "--format=",
-                        "--diff-merges=first-parent",
-                        format,
-                        "-z",
-                        "-M",
-                        &to,
-                    ],
-                )?,
-            };
-            check(out)
-        })
-    };
-    let numstat = run("--numstat");
-    let names = run("--name-status")
-        .join()
-        .map_err(|_| anyhow::anyhow!("git panicked"))??;
+    let (names, numstat) = std::thread::scope(|s| {
+        let numstat = s.spawn(|| compare(root, base, to, &["--numstat", "-z"], None));
+        let names = compare(root, base, to, &["--name-status", "-z"], None);
+        (names, numstat.join())
+    });
     let counts = numstat
-        .join()
         .ok()
-        .and_then(|out| out.ok())
-        .map(|out| parse_numstat(&String::from_utf8_lossy(&out.stdout)))
+        .and_then(Result::ok)
+        .map(|out| parse_numstat(&stdout(&out)))
         .unwrap_or_default();
-    let mut changes = parse_name_status(&String::from_utf8_lossy(&names.stdout));
+    let mut changes = parse_name_status(&stdout(&names?));
     for change in &mut changes {
         change.lines = counts.get(&change.path).copied();
     }
@@ -904,28 +925,8 @@ pub fn commit_files(root: &Path, from: Option<&str>, to: &str) -> Result<Vec<Cha
 /// Diff of one file in commit `to`, or over the commits `from` (oldest) to `to`, both included.
 pub fn commit_diff(root: &Path, from: Option<&str>, to: &str, path: &str) -> Result<String> {
     valid_rev(to)?;
-    let out = match from {
-        Some(from) => {
-            let base = before(root, from)?;
-            check(git(
-                root,
-                &["diff", "--no-color", "-M", &base, to, "--", path],
-            )?)?
-        }
-        None => check(git(
-            root,
-            &[
-                "show",
-                "--format=",
-                "--diff-merges=first-parent",
-                "--no-color",
-                "-M",
-                to,
-                "--",
-                path,
-            ],
-        )?)?,
-    };
+    let base = from.map(|from| before(root, from)).transpose()?;
+    let out = compare(root, base.as_deref(), to, &["--no-color"], Some(path))?;
     Ok(capped_diff(&out))
 }
 
@@ -944,14 +945,7 @@ pub fn diff(root: &Path, path: &str, untracked: bool) -> Result<String> {
 
 /// Diff of tracked files against HEAD (against the index before the first commit).
 fn diff_tracked(root: &Path, paths: &[&str]) -> Result<String> {
-    let args = |base: &'static [&'static str]| [base, &["--"], paths].concat();
-    let out = git(root, &args(&["diff", "--no-color", "HEAD"]))?;
-    let out = if out.status.success() {
-        out
-    } else {
-        git(root, &args(&["diff", "--no-color", "--cached"]))? // no commit yet
-    };
-    Ok(capped_diff(&out))
+    Ok(capped_diff(&diff_head(root, &["--no-color"], paths)?))
 }
 
 #[cfg(test)]
@@ -1141,9 +1135,7 @@ mod tests {
 
     fn committed_files(root: &Path) -> String {
         let out = git(root, &["show", "--name-status", "--format=%s", "HEAD"]).unwrap();
-        String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .replace('\t', " ")
+        stdout(&out).trim().replace('\t', " ")
     }
 
     #[test]
@@ -1284,7 +1276,7 @@ three
         run(r, &["commit", "-qam", "main"]);
         run(r, &["merge", "-q", "--no-edit", "side"]);
         let head = git(r, &["rev-parse", "HEAD"]).unwrap();
-        let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
+        let head = stdout(&head).trim().to_string();
         let files: Vec<_> = commit_files(r, None, &head)
             .unwrap()
             .into_iter()

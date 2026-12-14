@@ -60,12 +60,11 @@ impl AgentHarness for Copilot {
     }
 
     fn parse_hook(&self, payload: &Value) -> Option<AgentEvent> {
-        let session_id = payload["session_id"].as_str()?.to_string();
+        if let Some(event) = config::common_event(payload) {
+            return Some(event);
+        }
+        payload["session_id"].as_str()?;
         match payload["hook_event_name"].as_str()? {
-            "SessionStart" => Some(AgentEvent::SessionStarted { session_id }),
-            "SessionEnd" => Some(AgentEvent::SessionEnded { session_id }),
-            "UserPromptSubmit" | "PostToolUse" => Some(AgentEvent::Working),
-            "Stop" => Some(AgentEvent::Done),
             "Notification"
                 if payload["notification_type"]
                     .as_str()

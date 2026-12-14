@@ -5,6 +5,8 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 
+use super::AgentEvent;
+
 /// A JSON config file; `{}` when it does not exist yet.
 pub fn read_json(path: &Path) -> Result<Value> {
     match std::fs::read_to_string(path) {
@@ -18,14 +20,32 @@ pub fn read_json(path: &Path) -> Result<Value> {
 /// Writes `value`, the previous file saved next to it as `<name>.bak`. Temp file + rename: a crash never
 /// leaves the agent a half-written config.
 pub fn write_json(path: &Path, value: &Value) -> Result<()> {
+    let text = serde_json::to_string_pretty(value)? + "\n";
+    write_with_backup(path, &text)
+}
+
+/// Writes an agent's config file (temp file + rename), the previous one saved next to it as `<name>.bak`.
+fn write_with_backup(path: &Path, text: &str) -> Result<()> {
     if path.exists() {
         let mut bak = path.as_os_str().to_owned();
         bak.push(".bak");
         std::fs::copy(path, bak)?;
     }
-    let text = serde_json::to_string_pretty(value)? + "\n";
     crate::state::write_atomic(path, text.as_bytes())?;
     Ok(())
+}
+
+/// The events agents with Claude-shaped payloads (`hook_event_name`, `session_id`) share: session start and
+/// end, a turn starting or going on, a turn finished. `None` for any other event: each adapter's own.
+pub fn common_event(payload: &Value) -> Option<AgentEvent> {
+    let session_id = payload["session_id"].as_str()?.to_string();
+    match payload["hook_event_name"].as_str()? {
+        "SessionStart" => Some(AgentEvent::SessionStarted { session_id }),
+        "SessionEnd" => Some(AgentEvent::SessionEnded { session_id }),
+        "UserPromptSubmit" | "PostToolUse" => Some(AgentEvent::Working),
+        "Stop" => Some(AgentEvent::Done),
+        _ => None,
+    }
 }
 
 /// Whether the Claude-style hooks file at `path` holds `handler` for every event.
@@ -228,13 +248,7 @@ pub fn set_mcp_toml(path: &Path, exe: Option<&Path>) -> Result<()> {
     if next == text {
         return Ok(());
     }
-    if path.exists() {
-        let mut bak = path.as_os_str().to_owned();
-        bak.push(".bak");
-        std::fs::copy(path, bak)?;
-    }
-    crate::state::write_atomic(path, next.as_bytes())?;
-    Ok(())
+    write_with_backup(path, &next)
 }
 
 /// Whether the Codex config at `path` holds Rift's table for `exe`.
