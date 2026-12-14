@@ -7,8 +7,11 @@
 const FIXED = ["explorer", "search", "git", "prompts", "messages"] as const;
 export type PanelId = (typeof FIXED)[number] | `term:${number}` | "main";
 export const isTerminal = (id: PanelId): id is `term:${number}` => id.startsWith("term:");
-/** `shown` undefined = the group is closed (it keeps its place, the others take its room). */
-export type Group = { id: string; panels: PanelId[]; shown?: PanelId };
+/**
+ * `shown` undefined = the group is closed (it keeps its place, the others take its room). `took`: the sibling
+ * whose room it took when placed beside it, which gets that room back when the group goes (not saved).
+ */
+export type Group = { id: string; panels: PanelId[]; shown?: PanelId; took?: string };
 /** `sizes`: one flex weight per child. */
 export type Split = { id: string; dir: "row" | "col"; children: Pane[]; sizes: number[] };
 export type Pane = Group | Split;
@@ -54,7 +57,15 @@ function newId(root: Pane, taken?: string) {
 /** Copies the tree with `f` applied to every pane, children first; `f` returning null removes the pane. */
 function mapTree(p: Pane, f: (p: Pane) => Pane | null): Pane | null {
   if (isGroup(p)) return f(p);
-  const kept = p.children.map((c, i) => [mapTree(c, f), p.sizes[i]] as const).filter(([c]) => c);
+  const mapped = p.children.map((c) => mapTree(c, f));
+  // A group that goes gives its room back to the sibling it took it from (else the others share it).
+  const sizes = [...p.sizes];
+  p.children.forEach((c, i) => {
+    if (mapped[i] || !isGroup(c) || !c.took) return;
+    const j = p.children.findIndex((o, k) => mapped[k] && o.id === c.took);
+    if (j >= 0) sizes[j] += sizes[i];
+  });
+  const kept = mapped.map((c, i) => [c, sizes[i]] as const).filter(([c]) => c);
   if (!kept.length) return null;
   if (kept.length === 1) return f(kept[0][0]!); // a split of one is that one
   return f({ ...p, children: kept.map(([c]) => c!), sizes: kept.map(([, s]) => s) });
@@ -95,7 +106,7 @@ export function insert(root: Pane, id: PanelId, to: Target): Pane {
       const children = [...s.children];
       const sizes = [...s.sizes];
       sizes[i] = half;
-      children.splice(before ? i : i + 1, 0, group);
+      children.splice(before ? i : i + 1, 0, { ...group, took: target });
       sizes.splice(before ? i : i + 1, 0, half);
       return { ...s, children, sizes };
     })!;

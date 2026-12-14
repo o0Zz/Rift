@@ -35,6 +35,17 @@ describe("panes", () => {
     expect(root.sizes).toEqual([240, 450, 450, 440]);
   });
 
+  it("gives a closed terminal's room back to the pane it was taken from", () => {
+    // main above prompts in a column: a terminal below main takes half of main's room, not prompts'.
+    const col = move(open, "prompts", { pane: "main", at: "bottom" });
+    const sizes = (p: Pane) => ([...index(p).values()].find((x) => !isGroup(x) && x.children.some((c) => c.id === "main")) as Extract<Pane, { sizes: number[] }>).sizes;
+    const before = sizes(col);
+    const withTerm = move(col, "term:1" as never, { pane: "main", at: "bottom" });
+    expect(shape(withTerm)).toEqual({ row: ["*explorer search", { col: ["*main", "*term:1", "*prompts"] }, "*git messages"] });
+    const after = remove(withTerm, "term:1" as never);
+    expect(sizes(after)).toEqual(before);
+  });
+
   it("joins a group as a tab, and collapses what a move leaves empty", () => {
     let d = move(open, "explorer", { pane: groupOf(open, "git")!.id, at: "tab" });
     expect(shape(d)).toEqual({ row: ["*search", "*main", "git prompts messages *explorer"] });
