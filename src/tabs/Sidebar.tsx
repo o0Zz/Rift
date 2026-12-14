@@ -5,6 +5,7 @@ import { createMenu } from "../ui/Menu";
 import { Tab } from "./Tab";
 import { TabIcon } from "./icons";
 import { Icon } from "../ui/Icon";
+import { plural } from "../ui/plural";
 import { GitStatsView } from "./GitStats";
 import type { Tally } from "../messages/bus";
 import { CONTEXT_WARN } from "./usage";
@@ -114,7 +115,7 @@ export function Sidebar(props: SidebarProps) {
       { heading: "Background", colors: (c) => props.onUpdateGroup(g.id, { background: c }) },
       "separator",
       { label: "Delete group (keep tabs)", run: () => props.onDeleteGroup(g.id) },
-      { label: `Close group and its ${all} tab${all === 1 ? "" : "s"}`, run: () => props.onCloseGroup(g.id) },
+      { label: `Close group and its ${plural(all, "tab")}`, run: () => props.onCloseGroup(g.id) },
     ]);
   }
 

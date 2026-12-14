@@ -41,6 +41,8 @@ export class Tab {
   /** The tab's own terminal: where it opened, what is saved and restored. */
   get main() { return this.at("main")!; }
   get view(): TermView { return this.main.view; }
+  /** Its shells in terminal panels (all but its own terminal). */
+  get panelShells() { return this.shells.filter((s) => s.place !== "main"); }
   /** The shell the sidebar shows: the most urgent agent, else the main one. */
   get lead() { return lead(this.shells); }
 

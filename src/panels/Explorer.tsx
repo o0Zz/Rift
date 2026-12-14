@@ -8,9 +8,8 @@ import { Icon } from "../ui/Icon";
 import { Loaded, PanelHead } from "../ui/Panel";
 import { PATH_DRAG_TYPE } from "../terminal/TermView";
 import { PromptDialog } from "../ui/PromptDialog";
-import { IS_MAC } from "../platform";
 import { isUnder, joinPath as join, parentDir } from "../paths";
-import { rowRange } from "../ui/pick";
+import { clickHow, rowRange } from "../ui/pick";
 import { clipboardKey, FILE_MANAGER, isDeleteKey, outermost, TRASH_NAME, typeAhead, visibleRows, type Entry } from "./fileOps";
 
 type Pick = { path: string; parent: string };
@@ -388,8 +387,9 @@ export function Explorer(props: {
                     }}
                     data-path={path}
                     onClick={(e) => {
-                      if (e.shiftKey) selectRange(path);
-                      else if (IS_MAC ? e.metaKey : e.ctrlKey) toggleRow({ path, parent: p.dir });
+                      const how = clickHow(e);
+                      if (how === "range") selectRange(path);
+                      else if (how === "toggle") toggleRow({ path, parent: p.dir });
                       else {
                         select({ path, parent: p.dir });
                         if (entry.dir) toggle(path);

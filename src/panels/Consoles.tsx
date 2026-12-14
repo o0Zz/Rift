@@ -80,14 +80,14 @@ export function createConsoles(o: {
 
   /** A tab closed: its panel shells end with it. */
   function dropTab(tab: Tab) {
-    for (const s of tab.shells) if (s.place !== "main") close(s.place, tab);
+    for (const s of tab.panelShells) close(s.place, tab);
   }
 
   // A tab switch only changes which terminal each panel displays (no shell starts, nothing is rebuilt).
   createEffect(
     on(o.active, (tab, prev) => {
-      for (const s of prev?.shells ?? []) if (s.place !== "main") s.view.el.style.display = "none";
-      for (const s of tab?.shells ?? []) if (s.place !== "main") s.view.el.style.display = "";
+      for (const s of prev?.panelShells ?? []) s.view.el.style.display = "none";
+      for (const s of tab?.panelShells ?? []) s.view.el.style.display = "";
     }),
   );
 
@@ -156,7 +156,7 @@ export function createConsoles(o: {
     /** The active tab's terminal in panel `id`. */
     view: (id: PanelId) => mine(id)?.view,
     /** A tab's first terminal panel (bench). */
-    viewOf: (tab: Tab) => tab.shells.find((s) => s.place !== "main")?.view,
-    views: () => o.tabs().flatMap((t) => t.shells.filter((s) => s.place !== "main").map((s) => s.view)),
+    viewOf: (tab: Tab) => tab.panelShells[0]?.view,
+    views: () => o.tabs().flatMap((t) => t.panelShells.map((s) => s.view)),
   };
 }

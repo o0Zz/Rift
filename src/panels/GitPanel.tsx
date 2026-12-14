@@ -19,6 +19,7 @@ import { folderName } from "../paths";
 import { Icon } from "../ui/Icon";
 import { createMenu } from "../ui/Menu";
 import { Loaded, PanelHead } from "../ui/Panel";
+import { plural } from "../ui/plural";
 import { PromptDialog } from "../ui/PromptDialog";
 import { Resizer } from "../ui/Resizer";
 
@@ -436,7 +437,7 @@ export function GitPanel(props: {
         <Show when={props.root}>
           <button
             class="icon-btn pull-btn"
-            title={props.behind ? `Pull (${props.behind} commit${props.behind === 1 ? "" : "s"} behind)` : "Pull"}
+            title={props.behind ? `Pull (${plural(props.behind, "commit")} behind)` : "Pull"}
             disabled={!!busy()}
             onClick={pull}
           >
@@ -639,7 +640,7 @@ export function GitPanel(props: {
                 Commit & Push
               </button>
               <button disabled={!canCommit()} onClick={() => commit()}>
-                {busy() === "commit" ? "Committing…" : `Commit ${picked().length} file${picked().length === 1 ? "" : "s"}`}
+                {busy() === "commit" ? "Committing…" : `Commit ${plural(picked().length, "file")}`}
               </button>
             </div>
           </div>

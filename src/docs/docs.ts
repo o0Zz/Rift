@@ -5,6 +5,12 @@ import type { Spot } from "./editor";
 import { DocView } from "./DocView";
 import { afterClose, placeDoc } from "./place";
 
+/** Whether `docs` may be closed: none has unsaved changes, or the user agrees to lose them. */
+export function mayDiscard(docs: { dirty: boolean; name: string }[]): boolean {
+  const unsaved = docs.filter((d) => d.dirty).map((d) => d.name);
+  return !unsaved.length || confirm(`Discard unsaved changes to ${unsaved.join(", ")}?`);
+}
+
 /**
  * Documents: files opened from the files panel, shown in the tab instead of its terminal (top bar sub-tabs).
  * `host` is the element they mount in (the tabs' terminal area), `single` the "one document at a time" setting.
@@ -53,7 +59,7 @@ export function createDocs(o: { host(): HTMLElement; active(): Tab | undefined; 
 
   function close(tab: Tab, index: number, force = false) {
     const doc = tab.docs[index];
-    if (!force && doc.dirty && !confirm(`Discard unsaved changes to ${doc.name}?`)) return;
+    if (!force && !mayDiscard([doc])) return;
     const shown = tab.current === index;
     batch(() => {
       tab.current = afterClose(tab.current, index);

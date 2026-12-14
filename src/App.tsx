@@ -32,7 +32,7 @@ import { Shell } from "./tabs/Shell";
 import { createSessionSave, saveHistories, type Restored, type SavedTab } from "./tabs/session";
 import { createGitWatch } from "./tabs/gitWatch";
 import { TopBar } from "./tabs/TopBar";
-import { createDocs } from "./docs/docs";
+import { createDocs, mayDiscard } from "./docs/docs";
 import { Sidebar } from "./tabs/Sidebar";
 import type { Limit, Limits } from "./tabs/usage";
 import { Explorer } from "./panels/Explorer";
@@ -57,6 +57,7 @@ import { Panes, paneBeside } from "./panels/PaneTree";
 import { createConsoles } from "./panels/Consoles";
 import { DEFAULT_PANES, index, isGroup, isShown, isTerminal, mergePanes, show as showPanel, toggle, type Pane, type PanelId } from "./panels/panes";
 import { FindBar } from "./ui/FindBar";
+import { plural } from "./ui/plural";
 import { PromptDialog } from "./ui/PromptDialog";
 import "./App.css";
 
@@ -69,6 +70,8 @@ type Integration = {
   /** Sent for a Ctrl+V of an image in a shell running this agent. */
   image_paste_key: string;
 };
+/** An agent used here, and whether it runs Rift's MCP server (agent messaging). */
+type McpAgent = { id: string; name: string; installed: boolean };
 type AgentStatus = { pty: number; harness: string; status: Status | null; message: string | null };
 type AgentUsage = { pty: number; context: number | null } & { [K in keyof Limits]: Limit | null };
 
@@ -158,9 +161,10 @@ function App() {
     ),
   );
 
+  const saveSettings = () => invoke("settings_save", { value: toSave(settings()) });
   function changeSettings(s: Settings) {
     setSettings(s);
-    invoke("settings_save", { value: toSave(s) });
+    saveSettings();
   }
 
   // Panels in one tree of splits, the same for every tab; the tab's own terminal is one of its leaves ("main").
@@ -170,6 +174,7 @@ function App() {
   // Prompts prepared in advance, per repo; saved on each change (a user action, never in the background).
   const [promptLists, setPromptLists] = createSignal<PromptLists>({});
   const promptRepo = () => panelTab()?.root ?? panelTab()?.cwd;
+  const promptsKey = () => promptKey(promptRepo() ?? "");
   const changePrompts = (next: PromptLists) => {
     setPromptLists(next);
     invoke("prompts_save", { value: next });
@@ -205,6 +210,8 @@ function App() {
     prewarmTimer = setTimeout(() => invoke("pty_prewarm", { cwd: cwd ?? null }), 1000);
   });
   const session = createSessionSave({ tabs, active, groups, panes, tabsWidth });
+  /** Before Rift closes or restarts for an update: the session and every shell tab's history, on disk. */
+  const saveAll = () => session.flush().then(() => saveHistories(tabs()));
 
   /** A finished agent the user has now seen goes back to the plain agent icon after a moment. */
   function fadeDoneWhenSeen(tab: Tab) {
@@ -301,8 +308,11 @@ function App() {
     }
   }
 
-  /** New tabs open right after the active one, in its group and its folder. */
-  /** With `opts.behind`, the new tab opens after that tab and stays in the background (started by an agent). */
+  /**
+   * New tabs open right after the active one, in its group, its folder and with its shell. A `saved` tab is
+   * restored as it was. With `opts.behind`, the new tab opens after that tab and stays in the background
+   * (started by an agent).
+   */
   function newTab(
     saved?: SavedTab,
     opts: {
@@ -316,16 +326,20 @@ function App() {
       admin?: boolean;
       /** Closed once this tab's shell shows its first prompt (`replacing`). */
       replaces?: Tab;
+      /** Opened from outside (the Explorer menu, another instance): last, ungrouped, with the default shell. */
+      alone?: boolean;
     } = {},
   ): Promise<Tab> {
     const tab = new Tab();
-    const cwd = saved ? saved.cwd : (opts.cwd ?? active()?.cwd);
+    // The tab it is opened from, which it takes after.
+    const from = saved || opts.alone ? undefined : active();
+    const cwd = saved ? saved.cwd : (opts.cwd ?? from?.cwd);
     tab.main.title = saved?.title ?? "shell";
     tab.name = saved?.ui?.name ?? opts.name;
     tab.color = saved?.ui?.color;
-    tab.group = saved ? saved.ui?.group : (opts.group ?? active()?.group);
+    tab.group = saved ? saved.ui?.group : (opts.group ?? from?.group);
     // Like the folder, a new tab keeps the shell of the tab it was opened from.
-    tab.shell = saved ? saved.ui?.shell : (opts.shell ?? active()?.shell);
+    tab.shell = saved ? saved.ui?.shell : (opts.shell ?? from?.shell);
     tab.gitDir = saved?.ui?.gitDir;
     if (saved?.ui?.snap) tab.snap = saved.ui.snap;
     // Restored documents are read only when first shown.
@@ -340,7 +354,7 @@ function App() {
     if (tab.current >= 0) tab.view.hide(); // a restored document is shown instead
 
     const list = [...tabs()];
-    const after = saved ? -1 : list.indexOf((opts.behind ?? active())!);
+    const after = list.indexOf((opts.behind ?? from)!);
     list.splice(after < 0 ? list.length : after + 1, 0, tab);
     if (opts.behind) {
       // Hidden, it cannot measure itself: it takes the visible terminal's size, so its shell starts at it.
@@ -383,15 +397,14 @@ function App() {
     else invoke("scrollback_prune", { keep: tabs().map((t) => t.snap) });
     // Launched from Explorer's "Open in Rift": that folder opens as a new tab, after the restored ones.
     const dir = await invoke<string | null>("startup_dir");
-    if (dir) newTab({ cwd: dir, title: "" });
+    if (dir) newTab(undefined, { cwd: dir, alone: true });
   }
 
   function closeTab(tab: Tab, force = false) {
     const order = visualOrder(tabs(), groups());
     const i = order.indexOf(tab);
     if (i < 0) return;
-    const unsaved = tab.docs.filter((d) => d.dirty).map((d) => d.name);
-    if (!force && unsaved.length && !confirm(`Discard unsaved changes to ${unsaved.join(", ")}?`)) return;
+    if (!force && !mayDiscard(tab.docs)) return;
     tab.docs.forEach((d) => d.dispose());
     consoles.dropTab(tab);
     tab.view.dispose();
@@ -454,8 +467,7 @@ function App() {
   function closeGroup(id: string) {
     const closing = tabs().filter((t) => t.group === id);
     const name = groups().find((g) => g.id === id)?.name;
-    const n = closing.length;
-    if (n && !confirm(`Close the group “${name}” and its ${n} tab${n === 1 ? "" : "s"}?`)) return;
+    if (closing.length && !confirm(`Close the group “${name}” and its ${plural(closing.length, "tab")}?`)) return;
     for (const t of closing) closeTab(t);
     setGroups(groups().filter((g) => g.id !== id));
   }
@@ -523,9 +535,9 @@ function App() {
     isTerminal(id) ? `Terminal ${id.slice(5)}` : ({ explorer: "Files", search: "Search", git: "Git", prompts: "Prompts", messages: "Messages", main: "Terminal" } as const)[id];
 
   // Agent messaging: whether its MCP server is in the agents' configs (Settings), and the messages themselves.
-  const [mcp, setMcp] = createSignal<{ id: string; name: string; installed: boolean }[]>();
+  const [mcp, setMcp] = createSignal<McpAgent[]>();
   const messagingOn = () => (mcp() ? mcp()!.some((a) => a.installed) : undefined);
-  const refreshMcp = () => invoke<{ id: string; name: string; installed: boolean }[]>("mcp_status").then(setMcp);
+  const refreshMcp = () => invoke<McpAgent[]>("mcp_status").then(setMcp);
   async function setMessaging(on: boolean) {
     try {
       await invoke("mcp_set", { on });
@@ -540,7 +552,7 @@ function App() {
     agents,
     startAgent: (from, o) =>
       newTab(undefined, { cwd: o.cwd, name: o.name, group: from.group, startAgent: o.agent, shell: from.shell, behind: from }),
-    worktree: (from, branch) => invoke<string>("git_worktree_add", { root: from.root, branch }),
+    worktree: (from, branch) => addWorktree(from.root, branch),
   });
 
   function onAgentStatus({ pty, harness, status, message }: AgentStatus) {
@@ -584,6 +596,11 @@ function App() {
     await win.unminimize();
     await win.show();
     await win.setFocus();
+    showShell(pty);
+  }
+
+  /** Brings the shell running pty `pty` in front: its tab, and its terminal panel if it is in one. */
+  function showShell(pty: unknown) {
     const hit = shellOf(pty);
     if (!hit) return;
     activate(hit.tab);
@@ -644,12 +661,15 @@ function App() {
     newTab(undefined, { cwd: plan.parent, clone: { url: plan.url, name: plan.name } });
   }
 
+  /** A new branch in its own worktree next to the repo; resolves to the worktree's folder. */
+  const addWorktree = (root: string | undefined, branch: string) => invoke<string>("git_worktree_add", { root, branch });
+
   /** A parallel agent: new branch + git worktree next to the repo, opened in a tab running a new `agent`. */
   async function newWorktree(from: Tab, agent: Agent, branch: string) {
     setWorktreeFrom(undefined);
     if (!from.root) return;
     try {
-      const dir = await invoke<string>("git_worktree_add", { root: from.root, branch });
+      const dir = await addWorktree(from.root, branch);
       newTab(undefined, { cwd: dir, name: branch, group: from.group, startAgent: agent.id });
     } catch (e) {
       alert(`Could not create the worktree: ${e}`);
@@ -668,7 +688,7 @@ function App() {
     if (next === settings()) return;
     setSettings(next);
     clearTimeout(zoomSave);
-    zoomSave = setTimeout(() => invoke("settings_save", { value: toSave(settings()) }), 500);
+    zoomSave = setTimeout(saveSettings, 500);
   }
 
   // Ctrl+wheel (also a touchpad pinch) resizes what is under the cursor, never the whole page.
@@ -770,25 +790,22 @@ function App() {
         if (u.fiveHour || u.sevenDay) setLimits({ fiveHour: u.fiveHour ?? undefined, sevenDay: u.sevenDay ?? undefined });
       }),
       // Another `rift.exe <dir>` was launched (Explorer menu): single-instance forwards the folder here.
-      listen<string>("open-dir", (e) => newTab({ cwd: e.payload, title: "" })),
+      listen<string>("open-dir", (e) => newTab(undefined, { cwd: e.payload, alone: true })),
     ];
     // Closing while agents work or wait would kill them: ask first. Then install a downloaded update.
     const closeRequests = win.onCloseRequested(async (event) => {
       const busy = tabs()
         .flatMap((t) => t.shells)
         .filter((s) => s.status === "working" || s.status === "blocked").length;
-      const s = busy === 1 ? "" : "s";
-      if (busy && !confirm(`${busy} agent${s} still working or waiting for you. Close Rift anyway?`)) {
+      if (busy && !confirm(`${plural(busy, "agent")} still working or waiting for you. Close Rift anyway?`)) {
         event.preventDefault();
         return;
       }
-      const unsaved = tabs().flatMap((t) => t.docs.filter((d) => d.dirty).map((d) => d.name));
-      if (unsaved.length && !confirm(`Discard unsaved changes to ${unsaved.join(", ")}?`)) {
+      if (!mayDiscard(tabs().flatMap((t) => t.docs))) {
         event.preventDefault();
         return;
       }
-      await session.flush();
-      await saveHistories(tabs());
+      await saveAll();
       await updater?.installIfReady();
     });
     // Registered at startup: notifications shown before a listener exists report no click.
@@ -812,13 +829,13 @@ function App() {
     invoke<string[] | null>("bench_dirs").then(async (dirs) => {
       if (!dirs) {
         // Not in dev (would offer the latest release over local work) nor in the bench.
-        if (!import.meta.env.DEV) updater = startUpdates((version, restart) => setUpdate({ version, restart: () => session.flush().then(() => saveHistories(tabs())).then(restart) }));
+        if (!import.meta.env.DEV) updater = startUpdates((version, restart) => setUpdate({ version, restart: () => saveAll().then(restart) }));
         return;
       }
       const bench = await import("./bench");
       bench.run({
         // Alternate between the bench repos so every switch changes repo (worst case for the panels).
-        newTab: () => newTab(dirs.length ? { cwd: dirs[tabs().length % dirs.length], title: "" } : undefined),
+        newTab: () => newTab(undefined, dirs.length ? { cwd: dirs[tabs().length % dirs.length], alone: true } : {}),
         views: () => tabs().map((t) => t.view),
         activate: (i) => activate(tabs()[i]),
         setPanels: (open) => {
@@ -884,19 +901,18 @@ function App() {
       return (
         <Prompts
           repo={promptRepo()}
-          prompts={promptLists()[promptKey(promptRepo() ?? "")] ?? []}
-          onAdd={(text) => changePrompts(addPrompt(promptLists(), promptKey(promptRepo()!), text))}
-          onEdit={(i, text) => changePrompts(editPrompt(promptLists(), promptKey(promptRepo()!), i, text))}
-          onRemove={(i) => changePrompts(removePrompt(promptLists(), promptKey(promptRepo()!), i))}
-          onMove={(from, to) => changePrompts(movePrompt(promptLists(), promptKey(promptRepo()!), from, to))}
+          prompts={promptLists()[promptsKey()] ?? []}
+          onAdd={(text) => changePrompts(addPrompt(promptLists(), promptsKey(), text))}
+          onEdit={(i, text) => changePrompts(editPrompt(promptLists(), promptsKey(), i, text))}
+          onRemove={(i) => changePrompts(removePrompt(promptLists(), promptsKey(), i))}
+          onMove={(from, to) => changePrompts(movePrompt(promptLists(), promptsKey(), from, to))}
           onSend={(i) => {
             const tab = active();
-            const key = promptKey(promptRepo()!);
-            const text = promptLists()[key]?.[i];
+            const text = promptLists()[promptsKey()]?.[i];
             if (!tab || !text) return;
             if (tab.current >= 0) docs.show(tab, -1);
             tab.view.paste(text);
-            changePrompts(removePrompt(promptLists(), key, i));
+            changePrompts(removePrompt(promptLists(), promptsKey(), i));
           }}
           onClose={() => togglePanel("prompts")}
         />
@@ -907,12 +923,7 @@ function App() {
         <Messages
           entries={messaging.entries()}
           enabled={messagingOn()}
-          onOpen={(pty) => {
-            const hit = shellOf(pty);
-            if (!hit) return;
-            activate(hit.tab);
-            if (hit.shell.place !== "main") consoles.reveal(hit.shell.place);
-          }}
+          onOpen={showShell}
           onClear={messaging.clear}
           onClose={() => togglePanel("messages")}
         />
@@ -938,7 +949,7 @@ function App() {
             const root = panelTab()?.root;
             for (const tab of tabs()) {
               if (!root || tab.root !== root || !tab.cwd) continue;
-              invoke<{ branch: string } | null>("git_head", { cwd: tab.gitDir ?? tab.cwd }).then((head) => (tab.branch = head?.branch));
+              readHead(tab);
               git.stats(tab);
             }
           }}

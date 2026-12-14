@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { folderName } from "../paths";
 import { PanelHead } from "../ui/Panel";
 import { Icon } from "../ui/Icon";
+import { plural } from "../ui/plural";
 import { FileIcon } from "./Explorer";
 import { folderUnder, hitCount, segments, type Found, type Hit } from "./searchHits";
 
@@ -48,7 +49,6 @@ export function Search(props: {
     const r = found()?.result;
     return r && typeof r !== "string" ? r : undefined;
   };
-  const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
   const option = (on: () => boolean, set: (v: boolean) => void) => () => {
     set(!on());
