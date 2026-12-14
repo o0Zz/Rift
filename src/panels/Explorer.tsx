@@ -19,7 +19,7 @@ export function FileIcon(p: { name: string; dir: boolean; open: boolean }) {
       <svg class="file-icon" viewBox="0 0 16 16" width="16" height="16">
         <path
           d={p.open ? "M1.5 4h5l1.5 1.5h6.5v1H4.5L2 13H1.5z M4.5 7h11l-2.5 6.5H2z" : "M1.5 3h5l1.5 1.5h6.5v9h-13z"}
-          fill="#dcb67a"
+          fill="var(--folder-icon)"
         />
       </svg>
     );
@@ -31,7 +31,7 @@ export function FileIcon(p: { name: string; dir: boolean; open: boolean }) {
     </span>
   ) : (
     <svg class="file-icon" viewBox="0 0 16 16" width="16" height="16">
-      <path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="#8a8a8a" stroke-width="1" />
+      <path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="var(--file-icon)" stroke-width="1" />
     </svg>
   );
 }

@@ -1,6 +1,8 @@
 /* Theme: every color is a variable. Dark is the default; [data-theme="light"] overrides. */
 :root {
   color-scheme: dark;
+  --folder-icon: #dcb67a;
+  --file-icon: #8a8a8a;
   --bg: #1e1e1e;
   --side: #181818;
   --panel: #1a1a1a;
@@ -1213,6 +1215,9 @@ body,
 }
 
 .commit-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 4px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;

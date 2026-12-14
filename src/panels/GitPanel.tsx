@@ -67,7 +67,7 @@ export function GitPanel(props: {
   showHistory?: { file: string };
   /** Pull with `--rebase --autostash` (setting), else the user's git config. */
   pullRebase: boolean;
-  /** The agent ✨ Generate sends the diff to (the first one used on this machine). */
+  /** The agent Generate sends the diff to (the first one used on this machine). */
   agent?: string;
   onClose(): void;
   /** Opens a changed file in the tab (double-click or "Open"). */
@@ -103,8 +103,12 @@ export function GitPanel(props: {
   /** History of this file only (path from the repo root); undefined = the whole repo. */
   const [historyFile, setHistoryFile] = createSignal<string>();
   const menu = createMenu();
-  let request = 0; // drops answers for a repo we already left
+  // One counter per kind of request: an answer for a state already left is dropped, and a click on a file
+  // never drops the list being reloaded.
+  let statusRequest = 0;
+  let diffRequest = 0;
   let logRequest = 0;
+  let filesRequest = 0;
 
   const list = () => (Array.isArray(changes()) ? (changes() as Change[]) : []);
   const picked = () => list().filter((c) => checked().has(c.path));
@@ -122,13 +126,14 @@ export function GitPanel(props: {
     return r && !r.from && Array.isArray(log) ? log.find((c) => c.hash === r.to) : undefined;
   };
   const clearDiff = () => {
+    diffRequest++;
     setSelected(undefined);
     setDiff(undefined);
   };
 
   /** `keep`: same repo, newer state. The list, checks and open diff stay put instead of starting over. */
   async function load(root: string, keep = false) {
-    const id = ++request;
+    const id = ++statusRequest;
     const before = list();
     const open = selected();
     if (!keep) {
@@ -136,7 +141,7 @@ export function GitPanel(props: {
       clearDiff();
     }
     const result = await invoke<Change[]>("git_status", { root }).catch((e) => String(e));
-    if (id !== request) return;
+    if (id !== statusRequest) return;
     setChanges(result);
     const now = Array.isArray(result) ? result : [];
     setChecked(keep ? keepChecked(checked(), before, now) : keepChecked(new Set(), [], now));
@@ -149,6 +154,7 @@ export function GitPanel(props: {
 
   async function loadLog(root: string) {
     const id = ++logRequest;
+    filesRequest++;
     setCommits(undefined);
     setPicks([]);
     setCommitChanges(undefined);
@@ -187,7 +193,7 @@ export function GitPanel(props: {
 
   /** The diff of a changed file, or of a file of the picked commit(s). */
   async function show(change: Change) {
-    const id = ++request;
+    const id = ++diffRequest;
     setSelected(change);
     setDiff(undefined);
     const r = range();
@@ -195,7 +201,7 @@ export function GitPanel(props: {
       ? invoke<string>("git_commit_diff", { root: props.root, from: r.from, to: r.to, path: change.path })
       : invoke<string>("git_diff", { root: props.root, path: change.path, untracked: change.status === "?" })
     ).catch((e) => String(e));
-    if (id === request) setDiff(text);
+    if (id === diffRequest) setDiff(text);
   }
 
   async function pick(hash: string, shift: boolean) {
@@ -203,12 +209,12 @@ export function GitPanel(props: {
     clearDiff();
     const r = range();
     setCommitChanges(undefined);
+    const id = ++filesRequest;
     if (!r) return;
-    const id = ++logRequest;
     const result = await invoke<Change[]>("git_commit_files", { root: props.root, from: r.from, to: r.to }).catch(
       (e) => String(e),
     );
-    if (id !== logRequest) return;
+    if (id !== filesRequest) return;
     setCommitChanges(result);
     // In a file's history, its diff in that commit is what one came for.
     const file = historyFile();
@@ -624,9 +630,9 @@ export function GitPanel(props: {
               <button
                 disabled={!!busy() || picked().length === 0}
                 onClick={generate}
-                title={`Write the message from the diff of the selected files (sent to ${props.agent ?? "Claude Code"})`}
+                title={`Write the message from the diff of the selected files${props.agent ? ` (sent to ${props.agent})` : ""}`}
               >
-                {busy() === "generate" ? "Generating…" : "✨ Generate"}
+                <Icon name="sparkle" size={14} /> {busy() === "generate" ? "Generating…" : "Generate"}
               </button>
               <button class="primary" disabled={!canCommit()} onClick={() => commit(true)} title="Commit, then push">
                 Commit & Push

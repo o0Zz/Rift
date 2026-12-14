@@ -90,12 +90,12 @@ impl Usage {
     }
 }
 
-/// Usage from a status line payload (`rift status <harness>`); `None` for hook payloads.
+/// Usage from a status line payload, for `rift status <harness>` (a process of its own, without the app's
+/// `Harnesses`); `None` for hook payloads and agents without a status line.
 pub fn parse_usage(harness: &str, payload: &Value) -> Option<Usage> {
-    match harness {
-        "claude" => claude::parse_usage(payload),
-        _ => None,
-    }
+    Harnesses::new(Path::new(""))
+        .get(harness)?
+        .parse_usage(payload)
 }
 
 /// An agent session bound to a tab, enough to resume it later.
@@ -127,6 +127,10 @@ pub trait AgentHarness: Send + Sync {
     fn mcp_installed(&self, exe: &Path) -> bool;
     /// Registers (`on`) or removes Rift's MCP server in the agent's config; its other servers are kept.
     fn set_mcp(&self, exe: &Path, on: bool) -> Result<()>;
+    /// Live numbers from the agent's status line payload; `None` for a hook payload, or an agent without one.
+    fn parse_usage(&self, _payload: &Value) -> Option<Usage> {
+        None
+    }
     /// What a Ctrl+V of an image (clipboard without text) sends: the agent's own image paste key, after which
     /// it reads the clipboard itself. Ctrl+V by default.
     fn image_paste_key(&self) -> &'static str {

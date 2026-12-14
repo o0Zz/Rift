@@ -296,7 +296,7 @@ fn agent_running(
     harnesses.get(&agent.harness)?.running(&agent.session_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_integrations(harnesses: State<Harnesses>) -> Result<Vec<Integration>, String> {
     let exe = std::env::current_exe().map_err(err)?;
     Ok(harnesses
@@ -314,7 +314,7 @@ fn agent_integrations(harnesses: State<Harnesses>) -> Result<Vec<Integration>, S
 }
 
 /// Writes the agent's hook config (e.g. ~/.claude/settings.json). Only called from the user's explicit click.
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_install(harnesses: State<Harnesses>, id: String) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(err)?;
     harnesses
@@ -646,7 +646,7 @@ fn settings_load(settings: State<SettingsFile>) -> serde_json::Value {
     settings.load()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn settings_save(settings: State<SettingsFile>, value: serde_json::Value) -> Result<(), String> {
     settings.save(&value).map_err(err)
 }
@@ -675,7 +675,7 @@ fn startup_dir() -> Option<String> {
     explorer_menu::dir_arg(&args, &cwd).map(|d| d.display().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn explorer_menu_installed() -> Result<Option<bool>, String> {
     #[cfg(windows)]
     {
@@ -688,7 +688,7 @@ fn explorer_menu_installed() -> Result<Option<bool>, String> {
 }
 
 /// Adds or removes "Open in Rift" in Explorer's right-click menu. Only from the user's click in settings.
-#[tauri::command]
+#[tauri::command(async)]
 fn explorer_menu_set(enabled: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -743,14 +743,21 @@ fn bench_output_file() -> Option<(String, u64)> {
 
 #[tauri::command]
 fn bench_done(app: AppHandle, report: String, ok: bool) {
+    if !bench_mode() {
+        return;
+    }
     println!("{report}");
     app.exit(if ok { 0 } else { 1 });
 }
 
 /// A message from `rift hook|status <harness>`: the agent's status line, or a hook (status, session).
 fn on_hook(handle: &AppHandle, msg: hook::HookMessage) {
+    let harnesses = handle.state::<Harnesses>();
+    let Some(harness) = harnesses.get(&msg.harness) else {
+        return;
+    };
     // Status line: live numbers only, no status or session change.
-    if let Some(usage) = agents::parse_usage(&msg.harness, &msg.payload) {
+    if let Some(usage) = harness.parse_usage(&msg.payload) {
         let _ = handle.emit(
             "agent-usage",
             AgentUsage {
@@ -760,11 +767,7 @@ fn on_hook(handle: &AppHandle, msg: hook::HookMessage) {
         );
         return;
     }
-    let harnesses = handle.state::<Harnesses>();
-    let Some(event) = harnesses
-        .get(&msg.harness)
-        .and_then(|h| h.parse_hook(&msg.payload))
-    else {
+    let Some(event) = harness.parse_hook(&msg.payload) else {
         return;
     };
     handle

@@ -52,7 +52,7 @@ fn is_our_status_line(line: &Value) -> bool {
 }
 
 /// Context window and plan limits from Claude's status line JSON; `None` for a hook payload.
-pub fn parse_usage(p: &Value) -> Option<Usage> {
+fn parse_usage(p: &Value) -> Option<Usage> {
     if p.get("hook_event_name").is_some() || p.get("context_window").is_none() {
         return None;
     }
@@ -95,6 +95,10 @@ impl AgentHarness for Claude {
     /// Claude Code pastes images with Alt+V on Windows (Ctrl+V elsewhere).
     fn image_paste_key(&self) -> &'static str {
         if cfg!(windows) { "v" } else { "" }
+    }
+
+    fn parse_usage(&self, payload: &Value) -> Option<Usage> {
+        parse_usage(payload)
     }
 
     fn parse_hook(&self, payload: &Value) -> Option<AgentEvent> {
