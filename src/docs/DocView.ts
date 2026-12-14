@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Editor, Spot } from "./editor";
-import { dirOf } from "../paths";
+import { decoded, dirOf } from "../paths";
 import { isImage } from "./place";
 import { folderName } from "../paths";
 
@@ -204,9 +204,9 @@ export class DocView {
     if (/^https?:\/\//i.test(href)) {
       invoke("open_url", { url: href });
     } else if (href.startsWith("#")) {
-      this.el.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`)?.scrollIntoView();
+      this.el.querySelector(`[id="${CSS.escape(decoded(href.slice(1)))}"]`)?.scrollIntoView();
     } else if (href && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
-      this.events.onOpenFile(dirOf(this.path) + decodeURIComponent(href.split("#")[0]));
+      this.events.onOpenFile(dirOf(this.path) + decoded(href.split("#")[0]));
     }
   }
 }

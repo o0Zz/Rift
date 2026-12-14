@@ -156,7 +156,8 @@ export function Sidebar(props: SidebarProps) {
   function Rename(p: { value: string; commit(v: string | undefined): void }): JSX.Element {
     let input!: HTMLInputElement;
     onMount(() => (input.focus(), input.select()));
-    const done = (v?: string) => (setEditing(undefined), p.commit(v));
+    // Left as it was: nothing to commit (the title shown would become the tab's fixed name).
+    const done = (v?: string) => (setEditing(undefined), input.value !== p.value && p.commit(v));
     return (
       <input
         ref={input}

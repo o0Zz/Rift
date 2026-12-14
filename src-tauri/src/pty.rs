@@ -87,12 +87,12 @@ pub struct PtyManager {
     spare: Mutex<Option<(PathBuf, TabId)>>,
 }
 
-/// Same folder, ignoring a trailing separator; case-insensitive on Windows only (Linux paths are not).
+/// Same folder, ignoring a trailing separator; case-insensitive on Windows and macOS (Linux paths are not).
 fn same_dir(a: &Path, b: &Path) -> bool {
     let norm = |p: &Path| {
         let s = p.to_string_lossy();
         let s = s.trim_end_matches(['\\', '/']);
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             s.to_lowercase()
         } else {
             s.to_string()

@@ -50,10 +50,13 @@ const BY_NAME: Record<string, FileBadge> = {
   "package.json": { label: "NPM", color: "#cb3837" },
 };
 
+const own = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+
 /** Badge for a file name, or `undefined` for a plain file icon. */
 export function fileBadge(name: string): FileBadge | undefined {
   const lower = name.toLowerCase();
-  if (BY_NAME[lower]) return BY_NAME[lower];
-  const dot = lower.lastIndexOf(".");
-  return dot >= 0 ? BY_EXT[lower.slice(dot + 1)] : undefined;
+  // `own`: a file named `constructor` is not Object's.
+  if (own(BY_NAME, lower)) return BY_NAME[lower];
+  const ext = lower.slice(lower.lastIndexOf(".") + 1);
+  return ext !== lower && own(BY_EXT, ext) ? BY_EXT[ext] : undefined;
 }

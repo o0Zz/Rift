@@ -108,6 +108,8 @@ export function Explorer(props: {
   const pickedPaths = createMemo(() => new Set(picked().map((p) => p.path)));
   /** Where a Shift range starts: the last row clicked or moved to without Shift. */
   let anchor: string | undefined;
+  // Another root: rows picked in the old one are out of sight, and Delete or a paste must not reach them.
+  createEffect(on(() => props.root, () => (setPicked([]), (anchor = undefined)), { defer: true }));
   const menu = createMenu();
   let body!: HTMLDivElement;
 
@@ -292,7 +294,7 @@ export function Explorer(props: {
       else if (rows[i + 1]?.parent === row.path) go(i + 1);
     } else if (e.key === "ArrowLeft" && row) {
       if (row.dir && expanded().has(row.path)) toggle(row.path);
-      else go(rows.findIndex((r) => r.path === row.parent));
+      else if (rows.some((r) => r.path === row.parent)) go(rows.findIndex((r) => r.path === row.parent));
     } else if (e.key === "Enter" && row) {
       if (row.dir) toggle(row.path);
       else {

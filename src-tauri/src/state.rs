@@ -120,7 +120,7 @@ impl JsonFile {
         if std::fs::read(&self.0).is_ok_and(|old| old == json) {
             return Ok(());
         }
-        backup(&self.0)?;
+        let _ = backup(&self.0); // a backup that fails must not stop the save
         write_atomic(&self.0, &json)
     }
 }

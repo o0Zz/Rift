@@ -8,6 +8,10 @@ describe("localImage", () => {
     expect(localImage("../x.svg?raw", "/home/me/repo/docs/a.md")).toBe("/home/me/repo/docs/../x.svg");
   });
 
+  it("keeps a name that does not decode", () => {
+    expect(localImage("img/100%.png", "C:\\repo\\README.md")).toBe("C:\\repo\\img/100%.png");
+  });
+
   it("leaves web, data and absolute images alone", () => {
     for (const src of ["https://x.dev/a.png", "data:image/png;base64,AA", "/abs.png", "#x", ""]) {
       expect(localImage(src, "C:\\repo\\README.md")).toBeUndefined();

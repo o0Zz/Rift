@@ -35,6 +35,9 @@ type TermEvents = {
   openPath(path: string): void;
 };
 
+/** The key that makes a click open a link: Ctrl, Cmd on macOS (Ctrl+click is its right click). */
+const linkKey = (e: MouseEvent) => (IS_MAC ? e.metaKey : e.ctrlKey);
+
 /** How a shell starts (`TermView.start`). */
 export type StartOptions = {
   agent?: AgentSession;
@@ -69,8 +72,8 @@ export class TermView {
         activate: (e, uri) => {
           // A file:// link opens like a printed path (never run): no question.
           const path = fileUrlPath(uri);
-          if (path) return e.ctrlKey && events.openPath(path);
-          const action = hyperlinkAction(e.ctrlKey, uri, events.confirmLinks());
+          if (path) return linkKey(e) && events.openPath(path);
+          const action = hyperlinkAction(linkKey(e), uri, events.confirmLinks());
           if (action === "ignore") return;
           if (action === "ask" && !confirm(`Open this link in the browser?\n\n${uri}`)) return;
           invoke("open_url", { url: uri });
@@ -84,7 +87,7 @@ export class TermView {
     this.term.loadAddon(this.search);
     this.term.loadAddon(this.serializer);
     // Ctrl+click opens a link, like VS Code and Windows Terminal: a plain click must not open pages by accident.
-    this.term.loadAddon(new WebLinksAddon((e, url) => e.ctrlKey && invoke("open_url", { url })));
+    this.term.loadAddon(new WebLinksAddon((e, url) => linkKey(e) && invoke("open_url", { url })));
     // Printed paths (`C:\x\y.ts`, `/var/x`, file://), the same way. xterm asks only for the line under the mouse.
     this.term.registerLinkProvider({
       provideLinks: (y, done) => {
@@ -93,7 +96,7 @@ export class TermView {
           printedPaths(line).map((p) => ({
             range: { start: { x: p.start + 1, y }, end: { x: p.end, y } },
             text: p.path,
-            activate: (e) => e.ctrlKey && events.openPath(p.path),
+            activate: (e) => linkKey(e) && events.openPath(p.path),
           })),
         );
       },
@@ -125,14 +128,15 @@ export class TermView {
         return false;
       }
       if (!e.ctrlKey || e.shiftKey || e.altKey) return true;
-      if (e.key === "c" && this.term.hasSelection()) {
+      const key = e.key.toLowerCase(); // "C" with Caps Lock on
+      if (key === "c" && this.term.hasSelection()) {
         navigator.clipboard.writeText(this.term.getSelection());
         this.term.clearSelection();
         return false;
       }
       // Let the browser fire its paste event, which xterm turns into input. On macOS Cmd+V pastes: Ctrl+V goes
       // to the shell like any other key.
-      return e.key !== "v" || IS_MAC;
+      return key !== "v" || IS_MAC;
     });
     // A paste without text (an image): send the agent's image paste key, then it reads the clipboard itself
     // (Claude Code: Alt+V on Windows, Ctrl+V elsewhere; from its harness).
@@ -246,7 +250,8 @@ export class TermView {
   }
 
   dispose() {
-    if (this.ptyId >= 0) invoke("pty_close", { id: this.ptyId });
+    // Through the promise: a tab closed while its shell still opens closes it once it is there.
+    this.pty.then((id) => invoke("pty_close", { id }));
     this.term.dispose();
     this.el.remove();
   }

@@ -33,10 +33,10 @@ export function createMessaging(d: {
   const [entries, setEntries] = createSignal<Entry[]>([]);
   let nextId = 0;
   /** When the user last left each tab: its badge counts the messages since. */
-  const leftAt = new Map<Tab, ReturnType<typeof field<number>>>();
+  const leftAt = new WeakMap<Tab, ReturnType<typeof field<number>>>();
   const leftOf = (tab: Tab) => leftAt.get(tab) ?? leftAt.set(tab, field(0)).get(tab)!;
   /** Agents each tab started (MAX_STARTS). */
-  const started = new Map<Tab, number>();
+  const started = new WeakMap<Tab, number>();
 
   const nameOf = (tab: Tab, shell: Shell) =>
     displayTitle({ name: tab.name, title: shell.title, cwd: shell.cwd, status: shell.status }) +

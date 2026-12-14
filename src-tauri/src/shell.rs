@@ -315,7 +315,9 @@ mod unix {
                 continue;
             };
             if Path::new(&exe).is_file() && !list.iter().any(|p| p.id == id) {
-                let name = format!("{}{}", id[..1].to_uppercase(), &id[1..]);
+                let mut rest = id.chars();
+                let first = rest.next().into_iter().flat_map(char::to_uppercase);
+                let name: String = first.chain(rest).collect();
                 list.push(Profile {
                     id,
                     name,
@@ -360,7 +362,9 @@ __rift_zd="$ZDOTDIR"; ZDOTDIR="$RIFT_USER_ZDOTDIR"
 ZDOTDIR="$__rift_zd"; unset __rift_zd
 "#;
 
+    // macOS's /etc/zshrc puts HISTFILE under ZDOTDIR, Rift's folder at that point: back to the user's.
     const ZSHRC: &str = r#"
+[ "$HISTFILE" = "$ZDOTDIR/.zsh_history" ] && HISTFILE="$RIFT_USER_ZDOTDIR/.zsh_history"
 ZDOTDIR="$RIFT_USER_ZDOTDIR"; unset RIFT_USER_ZDOTDIR
 [ -f "$ZDOTDIR/.zshrc" ] && . "$ZDOTDIR/.zshrc"
 __rift_cwd() { printf '\033]7;file://%s%s\033\\' "$HOST" "$PWD"; }

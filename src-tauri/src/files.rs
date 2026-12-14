@@ -18,7 +18,10 @@ pub fn list(dir: &Path) -> std::io::Result<Vec<Entry>> {
         .filter(|e| e.file_name() != ".git")
         .map(|e| Entry {
             name: e.file_name().to_string_lossy().into_owned(),
-            dir: e.file_type().is_ok_and(|t| t.is_dir()),
+            // A link to a folder is a folder (asked only for links: the listing already knows the rest).
+            dir: e
+                .file_type()
+                .is_ok_and(|t| t.is_dir() || (t.is_symlink() && e.path().is_dir())),
         })
         .collect();
     entries.sort_by_key(|e| (!e.dir, e.name.to_lowercase()));

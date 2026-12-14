@@ -58,3 +58,12 @@ export const joinPath = (dir: string, name: string) =>
 
 /** A file git names (`a/b.txt`, from the repo root) as a path in `root`, with root's separators. */
 export const inRepo = (root: string, file: string) => joinPath(root, root.includes("\\") ? file.replace(/\//g, "\\") : file);
+
+/** Percent-decoded, or as it is when it does not decode (`100%.png`). */
+export function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}

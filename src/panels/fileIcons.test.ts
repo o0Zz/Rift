@@ -16,6 +16,7 @@ it("knows some special file names", () => {
 });
 
 it("returns nothing for unknown or extensionless files", () => {
+  for (const name of ["constructor", "__proto__", "a.constructor", "toString"]) expect(fileBadge(name)).toBeUndefined();
   expect(fileBadge("LICENSE")).toBeUndefined();
   expect(fileBadge("archive.xyz")).toBeUndefined();
 });

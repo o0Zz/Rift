@@ -57,6 +57,10 @@ fn err(e: impl std::fmt::Display) -> String {
 
 /// Rift's own executable: what agents' hooks and MCP entries, and the Explorer menu, run.
 fn exe() -> Result<PathBuf, String> {
+    // An AppImage runs from a mount whose path changes at every launch: the image is what stays.
+    if let Some(image) = std::env::var_os("APPIMAGE") {
+        return Ok(image.into());
+    }
     std::env::current_exe().map_err(err)
 }
 
