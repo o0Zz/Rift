@@ -132,7 +132,7 @@ impl AgentHarness for Claude {
     }
 
     fn one_shot(&self, cwd: &Path, prompt: &str, input: &str) -> Result<String> {
-        config::run("claude", &one_shot_args(prompt), cwd, input)
+        crate::process::run("claude", &one_shot_args(prompt), cwd, input)
     }
 
     fn start_command(&self) -> String {
@@ -187,7 +187,7 @@ impl AgentHarness for Claude {
             .is_ok_and(|v| v["mcpServers"].get("rift").is_some());
         // `add` refuses a name in use: an entry for another exe path goes first.
         if present {
-            config::run(
+            crate::process::run(
                 "claude",
                 &["mcp", "remove", "--scope", "user", "rift"],
                 home,
@@ -196,7 +196,7 @@ impl AgentHarness for Claude {
         }
         if on {
             let exe = exe.to_string_lossy();
-            config::run(
+            crate::process::run(
                 "claude",
                 &["mcp", "add", "--scope", "user", "rift", "--", &exe, "mcp"],
                 home,

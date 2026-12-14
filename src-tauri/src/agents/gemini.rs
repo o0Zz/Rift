@@ -81,7 +81,7 @@ impl AgentHarness for Gemini {
             "--output-format",
             "text",
         ];
-        config::run("gemini", &args, cwd, input)
+        crate::process::run("gemini", &args, cwd, input)
     }
 
     fn hooks_installed(&self, exe: &Path) -> bool {

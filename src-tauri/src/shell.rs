@@ -372,7 +372,7 @@ precmd_functions+=(__rift_cwd)
         static DIR: OnceLock<PathBuf> = OnceLock::new();
         DIR.get_or_init(|| {
             let dir =
-                crate::files::runtime_dir().join(format!("rift-shell-{}", std::process::id()));
+                crate::state::runtime_dir().join(format!("rift-shell-{}", std::process::id()));
             let zsh = dir.join("zsh");
             let _ = std::fs::create_dir_all(&zsh);
             let _ = std::fs::write(dir.join("rift.bash"), format!("{BASH_RC}{RUN_STARTUP}"));

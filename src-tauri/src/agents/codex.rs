@@ -83,7 +83,7 @@ impl AgentHarness for Codex {
             "--skip-git-repo-check",
             prompt,
         ];
-        config::run("codex", &args, cwd, input)
+        crate::process::run("codex", &args, cwd, input)
     }
 
     fn hooks_installed(&self, exe: &Path) -> bool {

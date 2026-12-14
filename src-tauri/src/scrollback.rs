@@ -22,7 +22,7 @@ impl Scrollback {
 
     pub fn save(&self, id: &str, data: &str) -> Result<()> {
         // Closing mid-write never leaves a cut history.
-        crate::files::write_atomic(&self.file(id)?, data.as_bytes())?;
+        crate::state::write_atomic(&self.file(id)?, data.as_bytes())?;
         Ok(())
     }
 

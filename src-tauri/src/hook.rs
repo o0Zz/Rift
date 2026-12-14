@@ -10,6 +10,7 @@ use serde_json::Value;
 use tokio::io::AsyncReadExt;
 
 use crate::pty::TabId;
+use crate::transport;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct HookMessage {
@@ -44,11 +45,8 @@ fn read_stdin() -> Option<Value> {
 }
 
 fn forward(harness: &str, payload: Value) {
-    let (Ok(tab), Ok(pipe)) = (std::env::var("RIFT_TAB_ID"), std::env::var("RIFT_PIPE")) else {
+    let Ok((tab, pipe)) = transport::endpoint() else {
         return; // agent not running inside Rift
-    };
-    let Ok(tab) = tab.parse() else {
-        return;
     };
     let _ = send(
         &pipe,
@@ -62,14 +60,7 @@ fn forward(harness: &str, payload: Value) {
 
 fn send(pipe: &str, msg: &HookMessage) -> std::io::Result<()> {
     let line = serde_json::to_vec(msg)?;
-    // The server re-arms its pipe right after each connection; retry briefly if it is busy.
-    for _ in 0..20 {
-        match transport::connect(pipe) {
-            Ok(mut conn) => return conn.write_all(&line),
-            Err(_) => std::thread::sleep(Duration::from_millis(10)),
-        }
-    }
-    Err(std::io::ErrorKind::TimedOut.into())
+    transport::connect_retry(pipe, 20)?.write_all(&line)
 }
 
 /// Accepts hook connections forever, one message per connection, handled in arrival order
@@ -77,14 +68,7 @@ fn send(pipe: &str, msg: &HookMessage) -> std::io::Result<()> {
 pub async fn serve(name: String, on_message: impl Fn(HookMessage)) -> std::io::Result<()> {
     let mut listener = transport::Listener::bind(&name)?;
     loop {
-        let mut conn = match listener.accept().await {
-            Ok(conn) => conn,
-            Err(e) => {
-                eprintln!("rift: hook connection failed: {e}");
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                continue;
-            }
-        };
+        let mut conn = transport::accept(&mut listener, "hook").await;
         let mut buf = Vec::new();
         // A hook writes one line and closes at once: a client that hangs is dropped.
         let read = tokio::time::timeout(Duration::from_secs(2), conn.read_to_end(&mut buf)).await;
@@ -92,75 +76,6 @@ pub async fn serve(name: String, on_message: impl Fn(HookMessage)) -> std::io::R
             && let Ok(msg) = serde_json::from_slice(&buf)
         {
             on_message(msg);
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(crate) mod transport {
-    use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
-
-    fn path(name: &str) -> String {
-        format!(r"\\.\pipe\{name}")
-    }
-
-    pub fn connect(name: &str) -> std::io::Result<std::fs::File> {
-        // Read too: an MCP call waits for Rift's answer on the same connection.
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path(name))
-    }
-
-    pub struct Listener {
-        path: String,
-        next: NamedPipeServer,
-    }
-
-    impl Listener {
-        pub fn bind(name: &str) -> std::io::Result<Self> {
-            let path = path(name);
-            let next = ServerOptions::new()
-                .first_pipe_instance(true)
-                .create(&path)?;
-            Ok(Listener { path, next })
-        }
-
-        pub async fn accept(&mut self) -> std::io::Result<NamedPipeServer> {
-            self.next.connect().await?;
-            // Re-arm first: the next hook can connect (and write into the pipe buffer) while we read.
-            let fresh = ServerOptions::new().create(&self.path)?;
-            Ok(std::mem::replace(&mut self.next, fresh))
-        }
-    }
-}
-
-#[cfg(unix)]
-pub(crate) mod transport {
-    use std::path::PathBuf;
-
-    use tokio::net::{UnixListener, UnixStream};
-
-    /// In the per-user runtime dir when there is one (only this user can connect).
-    fn path(name: &str) -> PathBuf {
-        crate::files::runtime_dir().join(format!("{name}.sock"))
-    }
-
-    pub fn connect(name: &str) -> std::io::Result<std::os::unix::net::UnixStream> {
-        std::os::unix::net::UnixStream::connect(path(name))
-    }
-
-    pub struct Listener(UnixListener);
-
-    impl Listener {
-        pub fn bind(name: &str) -> std::io::Result<Self> {
-            let path = path(name);
-            let _ = std::fs::remove_file(&path); // left over by a crashed run with the same pid
-            Ok(Listener(UnixListener::bind(path)?))
-        }
-
-        pub async fn accept(&mut self) -> std::io::Result<UnixStream> {
-            Ok(self.0.accept().await?.0)
         }
     }
 }

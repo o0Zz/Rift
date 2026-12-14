@@ -3,7 +3,7 @@
 
 use std::ffi::OsStr;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -104,4 +104,88 @@ fn kill_tree(child: &mut Child) {
         .output();
     let _ = child.kill();
     let _ = child.wait();
+}
+
+/// How long a one-shot agent run may take (e.g. stuck on a login or an approval).
+const RUN_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Runs `name args` in `cwd` without a window, `input` on stdin; its stdout, trimmed.
+pub fn run(name: &str, args: &[&str], cwd: &Path, input: &str) -> Result<String> {
+    run_for(name, args, cwd, input, RUN_TIMEOUT)
+}
+
+/// `run`, killed (with its children: npm shims start node) after `timeout`.
+fn run_for(
+    name: &str,
+    args: &[&str],
+    cwd: &Path,
+    input: &str,
+    timeout: std::time::Duration,
+) -> Result<String> {
+    let mut cmd = command(find_program(name));
+    cmd.current_dir(cwd).args(args);
+    let out = output(cmd, input.as_bytes(), timeout, name)?;
+    if !out.status.success() {
+        bail!("{name} failed: {}", failure_text(&out));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_that_never_answers_is_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let start = std::time::Instant::now();
+        let timeout = std::time::Duration::from_secs(1);
+        let err = if cfg!(windows) {
+            run_for("ping", &["-n", "30", "127.0.0.1"], dir.path(), "", timeout)
+        } else {
+            run_for("sleep", &["30"], dir.path(), "", timeout)
+        }
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("did not answer in 1 s"), "{err}");
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    /// npm installs Codex and Gemini as `.cmd` shims running node: the commit prompt (backticks, `!`, quotes,
+    /// parentheses) must reach the agent unchanged through cmd.exe.
+    #[cfg(windows)]
+    #[test]
+    fn prompt_reaches_an_npm_cmd_shim_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let shim = dir.path().join("agent.cmd");
+        std::fs::write(
+            &shim,
+            "@node -e \"process.stdout.write(JSON.stringify(process.argv.slice(1)))\" -- %*\r\n",
+        )
+        .unwrap();
+        let prompt = format!(
+            "{} 100% \"quoted\" ^caret %PATH% & | < >",
+            crate::agents::COMMIT_PROMPT
+        );
+        let out = run(shim.to_str().unwrap(), &["-p", &prompt], dir.path(), "").unwrap();
+        let args: Vec<String> = serde_json::from_str(&out).unwrap();
+        assert_eq!(args, ["-p", prompt.as_str()]);
+    }
+
+    #[test]
+    fn runs_a_program_with_stdin() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = if cfg!(windows) {
+            run("findstr", &["x"], dir.path(), "axb\nnope\n").unwrap()
+        } else {
+            run("grep", &["x"], dir.path(), "axb\nnope\n").unwrap()
+        };
+        assert_eq!(out, "axb");
+        assert!(
+            run("rift-no-such-agent", &[], dir.path(), "")
+                .unwrap_err()
+                .to_string()
+                .contains("rift-no-such-agent")
+        );
+    }
 }

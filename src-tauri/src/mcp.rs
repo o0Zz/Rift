@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
-use crate::hook::transport;
 use crate::pty::TabId;
+use crate::transport::{self, Outside};
 
 /// A tool call, as Rift receives it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,11 +128,14 @@ pub fn run_server() {
 }
 
 fn forward(tool: &str, args: Value) -> Reply {
-    let (Ok(tab), Ok(pipe)) = (std::env::var("RIFT_TAB_ID"), std::env::var("RIFT_PIPE")) else {
-        return Reply::error("Not running inside Rift: agent messaging works only in a Rift tab.");
-    };
-    let Ok(tab) = tab.parse() else {
-        return Reply::error("RIFT_TAB_ID is not a tab id.");
+    let (tab, pipe) = match transport::endpoint() {
+        Ok(found) => found,
+        Err(Outside::NoRift) => {
+            return Reply::error(
+                "Not running inside Rift: agent messaging works only in a Rift tab.",
+            );
+        }
+        Err(Outside::BadTab) => return Reply::error("RIFT_TAB_ID is not a tab id."),
     };
     let req = Request {
         tab,
@@ -150,24 +153,13 @@ pub fn channel(pipe: &str) -> String {
 
 /// Sends `req` to the Rift instance listening on `name` and waits for its answer.
 pub fn call(name: &str, req: &Request) -> std::io::Result<Reply> {
-    let mut conn = connect(name)?;
+    let mut conn = transport::connect_retry(name, 50)?;
     let mut line = serde_json::to_vec(req)?;
     line.push(b'\n');
     conn.write_all(&line)?;
     let mut answer = String::new();
     BufReader::new(conn).read_line(&mut answer)?;
     serde_json::from_str(&answer).map_err(std::io::Error::other)
-}
-
-fn connect(name: &str) -> std::io::Result<impl std::io::Read + std::io::Write> {
-    // The server re-arms its pipe right after each connection; retry briefly if it is busy.
-    for _ in 0..50 {
-        if let Ok(conn) = transport::connect(name) {
-            return Ok(conn);
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    Err(std::io::ErrorKind::TimedOut.into())
 }
 
 /// Accepts MCP calls forever. Unlike hooks they run side by side: a call waits for the frontend, and must
@@ -179,14 +171,7 @@ where
 {
     let mut listener = transport::Listener::bind(&name)?;
     loop {
-        let conn = match listener.accept().await {
-            Ok(conn) => conn,
-            Err(e) => {
-                eprintln!("rift: MCP connection failed: {e}");
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                continue;
-            }
-        };
+        let conn = transport::accept(&mut listener, "MCP").await;
         let handle = handle.clone();
         tokio::spawn(async move {
             let _ = exchange(conn, handle).await;

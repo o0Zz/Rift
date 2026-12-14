@@ -7,14 +7,17 @@ mod explorer_window;
 mod files;
 mod git;
 pub mod hook;
+mod launch;
+mod log;
 pub mod mcp;
 mod process;
 mod pty;
 mod scrollback;
 mod search;
 mod session;
-mod settings;
 mod shell;
+mod state;
+mod transport;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,13 +26,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agents::{AgentEvent, AgentSession, Harnesses};
+use log::Log;
 use portable_pty::PtySize;
 use pty::{PtyManager, TabId};
 use scrollback::Scrollback;
 use serde::Serialize;
 use session::{Restored, SessionStore, TabInfo};
-use settings::SettingsFile;
 use shell::Shell;
+use state::JsonFile;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
@@ -109,8 +113,7 @@ fn pty_open(
                 let _ = on_data.send(InvokeResponseBody::Raw(bytes));
             }),
             Box::new(move |id| {
-                app.state::<SessionStore>()
-                    .note(&format!("shell {id} exited"));
+                app.state::<Log>().note(&format!("shell {id} exited"));
                 let _ = app.emit("pty-exit", id);
             }),
         )
@@ -642,17 +645,17 @@ async fn git_commit_diff(
 }
 
 #[tauri::command]
-fn settings_load(settings: State<SettingsFile>) -> serde_json::Value {
+fn settings_load(settings: State<JsonFile>) -> serde_json::Value {
     settings.load()
 }
 
 #[tauri::command(async)]
-fn settings_save(settings: State<SettingsFile>, value: serde_json::Value) -> Result<(), String> {
+fn settings_save(settings: State<JsonFile>, value: serde_json::Value) -> Result<(), String> {
     settings.save(&value).map_err(err)
 }
 
 /// Prompts prepared in advance (prompts.json, per repo): a JSON file the frontend owns, like settings.
-struct PromptsFile(SettingsFile);
+struct PromptsFile(JsonFile);
 
 #[tauri::command]
 fn prompts_load(prompts: State<PromptsFile>) -> serde_json::Value {
@@ -672,7 +675,7 @@ async fn prompts_save(
 fn startup_dir() -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     let cwd = std::env::current_dir().ok()?;
-    explorer_menu::dir_arg(&args, &cwd).map(|d| d.display().to_string())
+    launch::dir_arg(&args, &cwd).map(|d| d.display().to_string())
 }
 
 #[tauri::command(async)]
@@ -795,7 +798,7 @@ pub fn run() {
     // Not in bench mode or an isolated profile, which must run next to the user's instance.
     if !bench_mode() && data_dir_override().is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            if let Some(dir) = explorer_menu::dir_arg(&argv, std::path::Path::new(&cwd)) {
+            if let Some(dir) = launch::dir_arg(&argv, std::path::Path::new(&cwd)) {
                 let _ = app.emit("open-dir", dir.display().to_string());
             }
             if let Some(window) = app.get_webview_window("main") {
@@ -826,9 +829,10 @@ pub fn run() {
             let session_path = data_file("session.json");
             // Tab histories live next to the session (temp folder for the bench).
             app.manage(Scrollback(session_path.with_file_name("scrollback")));
+            app.manage(Log::beside(&session_path));
             app.manage(SessionStore::new(session_path));
-            app.manage(SettingsFile(data_file("settings.json")));
-            app.manage(PromptsFile(SettingsFile(data_file("prompts.json"))));
+            app.manage(JsonFile(data_file("settings.json")));
+            app.manage(PromptsFile(JsonFile(data_file("prompts.json"))));
             app.manage(Harnesses::new(&home));
             app.manage(McpCalls::default());
 

@@ -90,7 +90,7 @@ impl AgentHarness for Copilot {
     /// Copilot ignores stdin when given `-p`: the instructions and the diff both go through stdin. No tools.
     fn one_shot(&self, cwd: &Path, prompt: &str, input: &str) -> Result<String> {
         let args = ["-s", "--no-ask-user", "--available-tools="];
-        config::run("copilot", &args, cwd, &format!("{prompt}\n\n{input}"))
+        crate::process::run("copilot", &args, cwd, &format!("{prompt}\n\n{input}"))
     }
 
     fn hooks_installed(&self, exe: &Path) -> bool {

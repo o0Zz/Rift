@@ -2,7 +2,6 @@
 //! The frontend owns the tab list; agent bindings come from hooks. Written to disk on every change.
 
 use std::collections::HashMap;
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -11,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::agents::{AgentEvent, AgentSession};
+use crate::log::Log;
 use crate::pty::TabId;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -44,9 +44,6 @@ pub struct Restored {
 /// state from before it instead of rolling every copy out.
 const BACKUP_EVERY: Duration = Duration::from_secs(60);
 
-/// `rift.log` past this size starts over (the previous one kept as `rift.log.old`).
-const LOG_MAX: u64 = 512 * 1024;
-
 /// A tab as the frontend reports it. `pty` is unknown until its shell is open.
 #[derive(Debug, Clone, Deserialize)]
 pub struct TabInfo {
@@ -74,12 +71,14 @@ struct Inner {
 
 pub struct SessionStore {
     path: PathBuf,
+    log: Log,
     inner: Mutex<Inner>,
 }
 
 impl SessionStore {
     pub fn new(path: PathBuf) -> Self {
         SessionStore {
+            log: Log::beside(&path),
             path,
             inner: Mutex::default(),
         }
@@ -101,16 +100,16 @@ impl SessionStore {
             ..Inner::default()
         };
         drop(inner);
-        let backed_up = crate::files::backup(&self.path);
+        let backed_up = crate::state::backup(&self.path);
         let (saved, problem) = self.read();
         let problem = problem.map(|p| match backed_up {
             Ok(()) => format!(
                 "{p}. A copy of the file is in {}, with the previous ones.",
-                crate::files::backups_dir(&self.path).display()
+                crate::state::backups_dir(&self.path).display()
             ),
             Err(e) => format!("{p} (no backup: {e})."),
         });
-        self.note(&format!(
+        self.log.note(&format!(
             "page loaded: {} tabs to restore{}",
             saved.tabs.len(),
             problem
@@ -156,29 +155,14 @@ impl SessionStore {
         (saved, problem)
     }
 
-    /// One line in `rift.log` (next to the session): rare events only, to tell later what happened to tabs.
-    pub fn note(&self, line: &str) {
-        let log = self.path.with_file_name("rift.log");
-        if std::fs::metadata(&log).is_ok_and(|m| m.len() > LOG_MAX) {
-            let _ = std::fs::rename(&log, log.with_extension("log.old"));
-        }
-        let stamp = crate::files::stamp(std::time::SystemTime::now());
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log)
-        {
-            let _ = writeln!(f, "{stamp} {line}");
-        }
-    }
-
     pub fn update_tabs(&self, tabs: Vec<TabInfo>, active: usize, layout: Value) {
         let mut inner = self.inner.lock().unwrap();
         if inner.frozen {
             return;
         }
         if inner.initialized && tabs.len() < inner.tabs.len() {
-            self.note(&format!("tabs: {} -> {}", inner.tabs.len(), tabs.len()));
+            self.log
+                .note(&format!("tabs: {} -> {}", inner.tabs.len(), tabs.len()));
         }
         inner
             .agents
@@ -236,7 +220,7 @@ impl SessionStore {
         let mut inner = self.inner.lock().unwrap();
         if !inner.frozen {
             inner.frozen = true;
-            self.note(&format!(
+            self.log.note(&format!(
                 "closing: session kept with {} tabs",
                 inner.tabs.len()
             ));
@@ -268,7 +252,7 @@ impl SessionStore {
                 .last_backup
                 .is_none_or(|t| t.elapsed() >= BACKUP_EVERY)
             {
-                if let Err(e) = crate::files::backup(&self.path) {
+                if let Err(e) = crate::state::backup(&self.path) {
                     eprintln!("rift: could not back up the session: {e}");
                 }
                 inner.last_backup = Some(Instant::now());
@@ -276,7 +260,7 @@ impl SessionStore {
             inner.last_tabs = tabs;
         }
         let json = serde_json::to_vec_pretty(&saved).unwrap();
-        if let Err(e) = crate::files::write_atomic(&self.path, &json) {
+        if let Err(e) = crate::state::write_atomic(&self.path, &json) {
             eprintln!("rift: could not save session: {e}");
         }
     }
@@ -428,13 +412,13 @@ mod tests {
     }
 
     fn backups(path: &std::path::Path) -> Vec<Saved> {
-        let mut files: Vec<_> = std::fs::read_dir(crate::files::backups_dir(path))
+        let mut files: Vec<_> = std::fs::read_dir(crate::state::backups_dir(path))
             .map(|d| d.map(|e| e.unwrap().path()).collect())
             .unwrap_or_default();
         files.sort();
         files
             .iter()
-            .map(|f| crate::files::read_json_or_default(f))
+            .map(|f| crate::state::read_json_or_default(f))
             .collect()
     }
 
