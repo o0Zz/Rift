@@ -1,7 +1,7 @@
 // Agent messaging: what Rift's MCP tools (list_agents, send_message, start_agent) do with tabs, and the log
 // the messages panel shows. Pure: unit-tested in bus.test.ts.
 
-import type { Status } from "../tabs/layout";
+import type { Status } from "../tabs/agent";
 
 /** One thing that happened between agents. `to` is the receiver's pty (the new agent's, for a start). */
 export type Entry = {

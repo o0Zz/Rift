@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { folderName } from "../tabs/layout";
+import { folderName } from "../paths";
 import { PanelHead } from "../ui/Panel";
 import { Icon } from "../ui/Icon";
 import { FileIcon } from "./Explorer";

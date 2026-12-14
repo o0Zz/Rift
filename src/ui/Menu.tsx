@@ -1,7 +1,9 @@
 import { createSignal, For, Show, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
-import { COLORS } from "../tabs/layout";
 import { Icon, type IconName } from "./Icon";
+
+/** The colors a tab or a group can take. */
+const COLORS = ["#e5534b", "#f0883e", "#d4a72c", "#57ab5a", "#39c5cf", "#539bf5", "#b083f0", "#e275ad"];
 
 type Action = { label: string; icon?: IconName; run(): void };
 export type MenuItem = Action | { colors(color: string | undefined): void; heading?: string } | "separator";

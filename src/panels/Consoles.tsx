@@ -1,6 +1,6 @@
 import { createEffect, on, Show } from "solid-js";
 import type { TermLook } from "../terminal/TermView";
-import { folderName } from "../tabs/layout";
+import { folderName } from "../paths";
 import type { Shell } from "../tabs/Shell";
 import type { Tab } from "../tabs/Tab";
 import { Icon } from "../ui/Icon";

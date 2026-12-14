@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
-import { folderName } from "../tabs/layout";
+import { folderName } from "../paths";
 import { PROMPT_DRAG_TYPE } from "../terminal/TermView";
 import { Icon } from "../ui/Icon";
 import { PanelHead } from "../ui/Panel";

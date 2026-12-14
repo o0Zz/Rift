@@ -1,5 +1,7 @@
 // Settings model and keyboard shortcuts. Pure: unit-tested in settings.test.ts.
 
+import { IS_MAC } from "../platform";
+
 export type ThemeChoice = "dark" | "light" | "system";
 
 export const ACTIONS = {
@@ -65,8 +67,7 @@ export type TabSize = "compact" | "comfortable" | "large";
 /** Tab row height in px per size (compact = the original 36 px). */
 export const TAB_ROW_HEIGHT: Record<TabSize, number> = { compact: 36, comfortable: 44, large: 52 };
 
-export const IS_MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
-export const IS_WINDOWS = typeof navigator !== "undefined" && /Win/i.test(navigator.platform);
+
 
 /**
  * Default shortcuts. Windows/Linux: Ctrl+T/W belong to the shell (Ctrl+W deletes a word), hence the

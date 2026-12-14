@@ -1,6 +1,6 @@
 // Folder reports sent by Rift's shell integration at every prompt.
 
-import { IS_WINDOWS } from "../settings/settings";
+import { IS_WINDOWS } from "../platform";
 
 /** OSC 9;9 (PowerShell on Windows): `9;"C:\path"`. */
 export function cwdFromOsc9(data: string): string | undefined {

@@ -1,7 +1,7 @@
 import type { TermView } from "../terminal/TermView";
 import type { DocView } from "../docs/DocView";
 import type { PanelId } from "../panels/panes";
-import { lead } from "./layout";
+import { lead } from "./agent";
 import { field, Shell } from "./Shell";
 
 /** Lines changed against HEAD and commits ahead/behind upstream (git_stats). */

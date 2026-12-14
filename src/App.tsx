@@ -11,7 +11,6 @@ import {
   actionFor,
   DEFAULTS,
   isReloadKey,
-  IS_WINDOWS,
   mergeSettings,
   toSave,
   resolveTheme,
@@ -25,22 +24,9 @@ import {
 } from "./settings/settings";
 import { SettingsPage } from "./settings/SettingsPage";
 import { startUpdates, type Updater } from "./update";
-import {
-  displayTitle,
-  moveGroup,
-  moveTab,
-  needsAttention,
-  nextNeedingAttention,
-  shouldNotify,
-  statusAfterInterrupt,
-  INTERRUPT_CHECK_MS,
-  visualOrder,
-  type Agent,
-  type Spot,
-  type Group,
-  type Status,
-  type TabFilter,
-} from "./tabs/layout";
+import { IS_WINDOWS } from "./platform";
+import { displayTitle, moveGroup, moveTab, nextNeedingAttention, visualOrder, type Spot, type Group, type TabFilter } from "./tabs/layout";
+import { INTERRUPT_CHECK_MS, needsAttention, shouldNotify, statusAfterInterrupt, type Agent, type Status } from "./tabs/agent";
 import { Tab } from "./tabs/Tab";
 import { Shell } from "./tabs/Shell";
 import { createSessionSave, saveHistories, type Restored, type SavedTab } from "./tabs/session";
@@ -50,7 +36,7 @@ import { createDocs } from "./docs/docs";
 import { Sidebar } from "./tabs/Sidebar";
 import type { Limit, Limits } from "./tabs/usage";
 import { Explorer } from "./panels/Explorer";
-import { isUnder, repoPath } from "./panels/fileOps";
+import { folderName, isUnder, repoPath } from "./paths";
 import { cloneBase, clonePlan } from "./tabs/clone";
 import { GitPanel } from "./panels/GitPanel";
 import { Prompts } from "./panels/Prompts";
@@ -1075,7 +1061,7 @@ function App() {
           <PromptDialog
             title={`New ${from().agent.name} in a worktree`}
             placeholder="Branch name, e.g. feature/login"
-            hint={`A new branch from the current commit, checked out next to the repo in ${from().tab.root?.split(/[\\/]/).pop()}.worktrees/, with a new agent session.`}
+            hint={`A new branch from the current commit, checked out next to the repo in ${folderName(from().tab.root ?? "")}.worktrees/, with a new agent session.`}
             confirm="Create"
             onSubmit={(branch) => newWorktree(from().tab, from().agent, branch)}
             onCancel={() => (setWorktreeFrom(undefined), active()?.shown.focus())}

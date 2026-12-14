@@ -2,7 +2,8 @@ import { createSignal, For, Match, Show, Switch, onCleanup, onMount } from "soli
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { Icon } from "../ui/Icon";
-import { ACTIONS, bind, comboOf, DEFAULT_KEYS, FONT_MAX, FONT_MIN, IS_MAC, IS_WINDOWS, isValidShortcut, type Action, type Settings, type TabSize, type ThemeChoice } from "./settings";
+import { IS_MAC, IS_WINDOWS } from "../platform";
+import { ACTIONS, bind, comboOf, DEFAULT_KEYS, FONT_MAX, FONT_MIN, isValidShortcut, type Action, type Settings, type TabSize, type ThemeChoice } from "./settings";
 
 type Page = "general" | "appearance" | "agents" | "shortcuts" | "windows";
 

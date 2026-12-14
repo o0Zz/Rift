@@ -2,14 +2,16 @@ import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
 import { Portal } from "solid-js/web";
 import { invoke } from "@tauri-apps/api/core";
 import { createMenu, type MenuItem } from "../ui/Menu";
-import { folderName } from "../tabs/layout";
+import { folderName } from "../paths";
 import { fileBadge } from "./fileIcons";
 import { Icon } from "../ui/Icon";
 import { Loaded, PanelHead } from "../ui/Panel";
 import { PATH_DRAG_TYPE } from "../terminal/TermView";
 import { PromptDialog } from "../ui/PromptDialog";
-import { IS_MAC } from "../settings/settings";
-import { clipboardKey, FILE_MANAGER, isDeleteKey, isUnder, joinPath as join, outermost, parentDir, rowRange, TRASH_NAME, typeAhead, visibleRows, type Entry } from "./fileOps";
+import { IS_MAC } from "../platform";
+import { isUnder, joinPath as join, parentDir } from "../paths";
+import { rowRange } from "../ui/pick";
+import { clipboardKey, FILE_MANAGER, isDeleteKey, outermost, TRASH_NAME, typeAhead, visibleRows, type Entry } from "./fileOps";
 
 type Pick = { path: string; parent: string };
 

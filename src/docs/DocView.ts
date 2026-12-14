@@ -1,8 +1,9 @@
 import { createSignal } from "solid-js";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Editor, Spot } from "./editor";
-import { dirOf, isImage } from "./place";
-import { folderName } from "../tabs/layout";
+import { dirOf } from "../paths";
+import { isImage } from "./place";
+import { folderName } from "../paths";
 
 type Text = { text: string; mtime: number; missing: boolean };
 

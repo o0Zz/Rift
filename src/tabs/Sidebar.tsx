@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show, onMount, type JSX } from "solid-js";
-import { displayTitle, filteredTabs, matchesFilter, ownRowColor, sidebarItems, type Agent, type Group, type Spot, type TabFilter } from "./layout";
+import { displayTitle, filteredTabs, matchesFilter, ownRowColor, sidebarItems, type Group, type Spot, type TabFilter } from "./layout";
+import type { Agent } from "./agent";
 import { createMenu } from "../ui/Menu";
 import { Tab } from "./Tab";
 import { TabIcon } from "./icons";

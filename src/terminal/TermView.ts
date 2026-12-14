@@ -7,8 +7,8 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import "@xterm/xterm/css/xterm.css";
 import { cwdFromOsc7, cwdFromOsc9, hyperlinkAction } from "./osc";
 import { fileUrlPath, printedPaths, quotePath } from "./paths";
-import { IS_MAC } from "../settings/settings";
-import { isInterruptKey } from "../tabs/layout";
+import { IS_MAC } from "../platform";
+import { isInterruptKey } from "../tabs/agent";
 
 export type AgentSession = { harness: string; session_id: string };
 

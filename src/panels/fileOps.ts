@@ -1,6 +1,7 @@
 // File actions of the files panel. Pure: unit-tested in fileOps.test.ts.
 
-import { IS_MAC, IS_WINDOWS } from "../settings/settings";
+import { IS_MAC, IS_WINDOWS } from "../platform";
+import { isUnder, joinPath } from "../paths";
 
 /** Where a deleted file goes (it is never deleted for good). */
 export const TRASH_NAME = IS_WINDOWS ? "Recycle Bin" : "Trash";
@@ -26,44 +27,6 @@ export function clipboardKey(
   return key === "c" ? "copy" : key === "v" ? "paste" : undefined;
 }
 
-/** `path` as git names it in the repo at `root` ("src/a.ts"); undefined when it is outside. */
-export function repoPath(root: string, path: string, ignoreCase = IS_WINDOWS || IS_MAC): string | undefined {
-  if (!isUnder(path, root, ignoreCase)) return undefined;
-  const rel = path.replace(/\\/g, "/").slice(root.replace(/\\/g, "/").replace(/\/+$/, "").length + 1);
-  return rel || undefined;
-}
-
-/** The folder holding `dir` (the files panel's ".."); undefined at a drive or file system root. */
-export function parentDir(dir: string): string | undefined {
-  const s = dir.replace(/[\\/]+$/, "");
-  const cut = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
-  if (cut < 0) return undefined;
-  const parent = s.slice(0, cut);
-  if (parent === "") return "/";
-  return /^[A-Za-z]:$/.test(parent) ? parent + "\\" : parent;
-}
-
-/**
- * `path` is `target` or inside it (a deleted folder takes its files with it). Windows and macOS file systems
- * ignore case: `C:\Repo\src` holds `c:\repo\SRC\a.ts`.
- */
-export function isUnder(path: string, target: string, ignoreCase = IS_WINDOWS || IS_MAC): boolean {
-  const norm = (p: string) => {
-    const s = p.replace(/\\/g, "/").replace(/\/+$/, "");
-    return ignoreCase ? s.toLowerCase() : s;
-  };
-  const p = norm(path);
-  const t = norm(target);
-  return p === t || p.startsWith(t + "/");
-}
-
-/** Joins with the folder's own separator: `\\` for Windows paths, `/` otherwise. */
-export const joinPath = (dir: string, name: string) =>
-  `${dir.replace(/[\\/]+$/, "")}${dir.includes("\\") ? "\\" : "/"}${name}`;
-
-/** A file git names (`a/b.txt`, from the repo root) as a path in `root`, with root's separators. */
-export const inRepo = (root: string, file: string) => joinPath(root, root.includes("\\") ? file.replace(/\//g, "\\") : file);
-
 export type Entry = { name: string; dir: boolean };
 export type Row = Entry & { path: string; parent: string };
 
@@ -84,34 +47,6 @@ export function visibleRows(root: string, listings: Map<string, Entry[] | string
   };
   walk(root);
   return rows;
-}
-
-/**
- * Shift+click / Shift+arrow, as in File Explorer: the rows from `anchor` to `to` in screen order, `to` last (it
- * becomes the focused one). Just `to` when the anchor is not shown.
- */
-export function rowRange<T extends { path: string }>(rows: T[], anchor: string | undefined, to: string): T[] {
-  const a = rows.findIndex((r) => r.path === anchor);
-  const b = rows.findIndex((r) => r.path === to);
-  if (b < 0) return [];
-  if (a < 0) return [rows[b]];
-  return a <= b ? rows.slice(a, b + 1) : rows.slice(b, a + 1).reverse();
-}
-
-/** A click on row `path` of a list, as in File Explorer: Shift = the range from `anchor`, Ctrl (Cmd) = adds or
- * takes out that row, else that row alone. */
-export function clickPick<T extends { path: string }>(
-  rows: T[],
-  picked: T[],
-  anchor: string | undefined,
-  path: string,
-  how: "range" | "toggle" | "one",
-): T[] {
-  if (how === "range") return rowRange(rows, anchor, path);
-  const row = rows.find((r) => r.path === path);
-  if (!row) return picked;
-  if (how === "one") return [row];
-  return picked.some((p) => p.path === path) ? picked.filter((p) => p.path !== path) : [...picked, row];
 }
 
 /** What a batch acts on: the picked items minus those inside another picked folder (it takes them along). */

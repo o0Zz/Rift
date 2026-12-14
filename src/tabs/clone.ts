@@ -1,6 +1,6 @@
 // "Clone a repository": where a clone goes. Pure: unit-tested in clone.test.ts.
 
-import { joinPath, parentDir } from "../panels/fileOps";
+import { folderName, joinPath, parentDir } from "../paths";
 
 /** The folder git names a clone of `url` (`.../Rift.git` → `Rift`); undefined when the URL has none. */
 export function repoName(url: string): string | undefined {
@@ -28,6 +28,6 @@ export function clonePlan(input: string, base: string): { url: string; parent: s
   }
   const full = /^([A-Za-z]:[\\/]|[\\/])/.test(folder) ? folder : joinPath(base, folder);
   const parent = parentDir(full);
-  const name = full.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  const name = folderName(full);
   return parent && name ? { url, parent, name } : undefined;
 }

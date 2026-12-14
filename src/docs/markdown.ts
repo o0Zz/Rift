@@ -1,7 +1,7 @@
 // Markdown reader of a document tab. Loaded on first use.
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { dirOf } from "./place";
+import { dirOf } from "../paths";
 
 /**
  * Markdown → HTML, sanitized: the page can call Rift's commands (type into a shell...), so a file must

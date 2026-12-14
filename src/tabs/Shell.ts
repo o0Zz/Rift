@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import type { TermView } from "../terminal/TermView";
 import type { PanelId } from "../panels/panes";
-import type { Status } from "./layout";
+import type { Status } from "./agent";
 
 export function field<T>(value: T) {
   const [get, set] = createSignal(value);

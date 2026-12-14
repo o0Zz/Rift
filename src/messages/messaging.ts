@@ -5,7 +5,8 @@ import { createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { Tab } from "../tabs/Tab";
 import { field, type Shell } from "../tabs/Shell";
-import { displayTitle, type Agent } from "../tabs/layout";
+import type { Agent } from "../tabs/agent";
+import { displayTitle } from "../tabs/layout";
 import { addEntry, agentList, canReceive, messageArgs, nextFor, promptFor, startArgs, startRefusal, tally, type Entry } from "./bus";
 
 /** A tool call from an agent, as Rust forwards it. */

@@ -4,17 +4,18 @@ import {
   changeOf,
   commitFiles as files,
   commitRange,
-  diffLineClass,
   discardQuestion,
   fetchDue,
   inRange,
   keepChecked,
   pickCommits,
   type Change,
-} from "./diff";
-import { clickPick, inRepo, isDeleteKey, TRASH_NAME } from "./fileOps";
-import { IS_MAC } from "../settings/settings";
-import { folderName } from "../tabs/layout";
+} from "./gitOps";
+import { diffLineClass } from "./diff";
+import { inRepo } from "../paths";
+import { clickHow, clickPick } from "../ui/pick";
+import { isDeleteKey, TRASH_NAME } from "./fileOps";
+import { folderName } from "../paths";
 import { Icon } from "../ui/Icon";
 import { createMenu } from "../ui/Menu";
 import { Loaded, PanelHead } from "../ui/Panel";
@@ -299,7 +300,7 @@ export function GitPanel(props: {
   /** A click on a file's name: its diff; a pending one is also picked (Ctrl adds, Shift a range). */
   function clickFile(e: MouseEvent, change: Change, pending?: boolean) {
     if (pending) {
-      const how = e.shiftKey ? "range" : (IS_MAC ? e.metaKey : e.ctrlKey) ? "toggle" : "one";
+      const how = clickHow(e);
       setRows(clickPick(list(), rows(), anchor, change.path, how));
       if (how !== "range" || !anchor) anchor = change.path;
     }
