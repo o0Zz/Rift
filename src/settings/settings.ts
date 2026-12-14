@@ -174,6 +174,19 @@ export function mergeSettings(saved: unknown): Settings {
   };
 }
 
+/**
+ * What settings.json keeps: shortcuts only where they differ from the defaults, so a changed default reaches
+ * everyone who did not choose their own (a saved full keymap froze the old ones).
+ */
+export function toSave(s: Settings): Omit<Settings, "keys"> & { keys: Partial<Keymap> } {
+  const keys = Object.fromEntries(
+    (Object.keys(s.keys) as Action[])
+      .filter((a) => JSON.stringify(s.keys[a]) !== JSON.stringify(DEFAULT_KEYS[a]))
+      .map((a) => [a, s.keys[a]]),
+  );
+  return { ...s, keys };
+}
+
 /** One zoom step (+1 bigger, -1 smaller, 0 back to normal) on one area; the same object when already at a limit. */
 export function zoomed(s: Settings, area: ZoomArea, step: number): Settings {
   if (area === "terminal") {

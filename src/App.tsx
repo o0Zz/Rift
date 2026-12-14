@@ -13,6 +13,7 @@ import {
   isReloadKey,
   IS_WINDOWS,
   mergeSettings,
+  toSave,
   resolveTheme,
   toggledTheme,
   TAB_ROW_HEIGHT,
@@ -173,7 +174,7 @@ function App() {
 
   function changeSettings(s: Settings) {
     setSettings(s);
-    invoke("settings_save", { value: s });
+    invoke("settings_save", { value: toSave(s) });
   }
 
   // Panels in one tree of splits, the same for every tab; the tab's own terminal is one of its leaves ("main").
@@ -681,7 +682,7 @@ function App() {
     if (next === settings()) return;
     setSettings(next);
     clearTimeout(zoomSave);
-    zoomSave = setTimeout(() => invoke("settings_save", { value: settings() }), 500);
+    zoomSave = setTimeout(() => invoke("settings_save", { value: toSave(settings()) }), 500);
   }
 
   // Ctrl+wheel (also a touchpad pinch) resizes what is under the cursor, never the whole page.

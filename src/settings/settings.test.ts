@@ -11,6 +11,7 @@ import {
   mergeSettings,
   resolveTheme,
   toggledTheme,
+  toSave,
   wheelSteps,
   zoomed,
 } from "./settings";
@@ -130,6 +131,18 @@ it("rejects shortcuts that would steal typing", () => {
   expect(isValidShortcut("F2")).toBe(true); // function keys type nothing
   expect(isValidShortcut("Shift+F5")).toBe(true);
   expect(isValidShortcut("F13")).toBe(false);
+});
+
+describe("toSave", () => {
+  it("keeps only the shortcuts the user changed, so new defaults reach everyone else", () => {
+    const mine = { ...DEFAULT_KEYS, newTab: ["Ctrl+Alt+T"], openEditor: [] };
+    const saved = toSave({ ...DEFAULTS, fontSize: 14, keys: mine });
+    expect(saved.keys).toEqual({ newTab: ["Ctrl+Alt+T"], openEditor: [] });
+    expect(saved.fontSize).toBe(14);
+    // Read back (through JSON, as from the file): the same settings.
+    expect(mergeSettings(JSON.parse(JSON.stringify(saved)))).toEqual({ ...DEFAULTS, fontSize: 14, keys: mine });
+    expect(toSave(DEFAULTS).keys).toEqual({});
+  });
 });
 
 describe("mergeSettings", () => {
