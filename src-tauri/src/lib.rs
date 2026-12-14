@@ -2,6 +2,8 @@ mod agents;
 mod clipboard;
 mod editor;
 mod explorer_menu;
+#[cfg(windows)]
+mod explorer_window;
 mod files;
 mod git;
 pub mod hook;
@@ -444,6 +446,11 @@ async fn editor_open(
 
 #[tauri::command]
 async fn fs_open(path: String) -> Result<(), String> {
+    // A folder already shown in File Explorer: that window comes forward instead of a new one.
+    #[cfg(windows)]
+    if Path::new(&path).is_dir() && explorer_window::show(path.as_ref()) {
+        return Ok(());
+    }
     tauri_plugin_opener::open_path(path, None::<&str>).map_err(err)
 }
 

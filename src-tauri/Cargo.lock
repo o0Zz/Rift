@@ -3238,6 +3238,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "trash",
+ "windows",
  "winreg 0.56.0",
 ]
 
