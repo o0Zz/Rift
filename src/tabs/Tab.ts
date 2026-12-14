@@ -4,6 +4,22 @@ import type { PanelId } from "../panels/panes";
 import { lead } from "./agent";
 import { field, Shell } from "./Shell";
 
+/** How a new tab opens, when it is not restored: by default like the active tab (folder, group, shell), after it. */
+export type NewTabOptions = {
+  cwd?: string;
+  name?: string;
+  group?: string;
+  startAgent?: string;
+  shell?: string;
+  behind?: Tab;
+  clone?: { url: string; name: string };
+  admin?: boolean;
+  /** Closed once this tab's shell shows its first prompt (`replacing`). */
+  replaces?: Tab;
+  /** Opened from outside (the Explorer menu, another instance): last, ungrouped, with the default shell. */
+  alone?: boolean;
+};
+
 /** Lines changed against HEAD and commits ahead/behind upstream (git_stats). */
 export type GitStats = { added: number; deleted: number; ahead: number; behind: number };
 

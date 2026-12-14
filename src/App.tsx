@@ -4,30 +4,20 @@ import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { onAction, sendNotification } from "@tauri-apps/plugin-notification";
-import { TermView, type TermLook } from "./terminal/TermView";
-import { TERMINAL_THEMES } from "./terminal/themes";
+import { TermView } from "./terminal/TermView";
+import { createRefit } from "./terminal/refit";
 import { neighbour } from "./tabs/nav";
-import {
-  actionFor,
-  DEFAULTS,
-  isReloadKey,
-  mergeSettings,
-  toSave,
-  resolveTheme,
-  toggledTheme,
-  TAB_ROW_HEIGHT,
-  type Action,
-  wheelSteps,
-  zoomed,
-  type Settings,
-  type ZoomArea,
-} from "./settings/settings";
+import { actionFor, DEFAULTS, isReloadKey, mergeSettings, toSave, toggledTheme, type Action, type Settings } from "./settings/settings";
+import { createLook } from "./settings/look";
+import { createZoom } from "./settings/zoom";
 import { SettingsPage } from "./settings/SettingsPage";
 import { startUpdates, type Updater } from "./update";
 import { IS_WINDOWS } from "./platform";
-import { displayTitle, moveGroup, moveTab, nextNeedingAttention, visualOrder, type Spot, type Group, type TabFilter } from "./tabs/layout";
-import { INTERRUPT_CHECK_MS, needsAttention, shouldNotify, statusAfterInterrupt, type Agent, type Status } from "./tabs/agent";
-import { Tab } from "./tabs/Tab";
+import { displayTitle, nextNeedingAttention, visualOrder, type TabFilter } from "./tabs/layout";
+import { INTERRUPT_CHECK_MS, needsAttention, shouldNotify, statusAfterInterrupt, type Status } from "./tabs/agent";
+import { createGroups } from "./tabs/groups";
+import { createOpeners } from "./tabs/openers";
+import { Tab, type NewTabOptions } from "./tabs/Tab";
 import { Shell } from "./tabs/Shell";
 import { createSessionSave, saveHistories, type Restored, type SavedTab } from "./tabs/session";
 import { createGitWatch } from "./tabs/gitWatch";
@@ -37,21 +27,13 @@ import { Sidebar } from "./tabs/Sidebar";
 import type { Limit, Limits } from "./tabs/usage";
 import { Explorer } from "./panels/Explorer";
 import { folderName, isUnder, repoPath } from "./paths";
-import { cloneBase, clonePlan } from "./tabs/clone";
+import { cloneBase } from "./tabs/clone";
 import { GitPanel } from "./panels/GitPanel";
 import { Prompts } from "./panels/Prompts";
 import { Messages } from "./panels/Messages";
 import { Search } from "./panels/Search";
 import { createMessaging, type McpCall } from "./messages/messaging";
-import {
-  addPrompt,
-  editPrompt,
-  mergePrompts,
-  movePrompt,
-  promptKey,
-  removePrompt,
-  type PromptLists,
-} from "./panels/promptLists";
+import { createPromptStore } from "./panels/promptStore";
 import { Resizer } from "./ui/Resizer";
 import { Panes, paneBeside } from "./panels/PaneTree";
 import { createConsoles } from "./panels/Consoles";
@@ -79,7 +61,8 @@ function App() {
   let host!: HTMLDivElement;
   let panesEl!: HTMLDivElement;
   const [tabs, setTabs] = createSignal<Tab[]>([]);
-  const [groups, setGroups] = createSignal<Group[]>([]);
+  const grouping = createGroups({ tabs, setTabs, closeTab: (tab) => closeTab(tab) });
+  const { groups, setGroups } = grouping;
   const [active, setActive] = createSignal<Tab>();
   const [missing, setMissing] = createSignal<Integration[]>([]);
   const [agents, setAgents] = createSignal<Integration[]>([]);
@@ -107,8 +90,6 @@ function App() {
     const tab = active();
     requestAnimationFrame(() => setBarTab(tab));
   });
-  const [worktreeFrom, setWorktreeFrom] = createSignal<{ tab: Tab; agent: Agent }>();
-  const [cloning, setCloning] = createSignal(false);
   /** A tab restarting as administrator (new tab → old one): the old one closes once the new shell is up. */
   const replacing = new WeakMap<Tab, Tab>();
   let updater: Updater | undefined;
@@ -121,29 +102,7 @@ function App() {
     const waiting = tabs().filter(needsAttention).length;
     getCurrentWindow().setTitle(`Rift ${version()}${waiting ? ` — ${waiting} waiting` : ""}`);
   });
-  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
-  const [systemIsDark, setSystemIsDark] = createSignal(systemDark.matches);
-  const theme = () => resolveTheme(settings().theme, systemIsDark());
-  const look = (): TermLook => ({
-    theme: TERMINAL_THEMES[theme()],
-    fontSize: settings().fontSize,
-    fontFamily: settings().fontFamily,
-  });
-  createEffect(() => (document.documentElement.dataset.theme = theme()));
-  // The document editor uses the terminal font (CSS variables: no work per open document).
-  createEffect(() => {
-    document.documentElement.style.setProperty("--doc-mono", settings().fontFamily);
-    document.documentElement.style.setProperty("--doc-mono-size", `${settings().fontSize}px`);
-  });
-  // Panel and document text scales (Ctrl+wheel over one): CSS variables, no work per panel or document.
-  createEffect(() => {
-    for (const [area, scale] of Object.entries(settings().scale)) {
-      document.documentElement.style.setProperty(`--scale-${area}`, String(scale));
-    }
-  });
-  createEffect(() =>
-    document.documentElement.style.setProperty("--tab-row", `${TAB_ROW_HEIGHT[settings().tabSize]}px`),
-  );
+  const { theme, systemIsDark, look } = createLook(settings);
   // Live: theme/font changes reach every terminal. A font change alters the cell size, so the
   // visible tab refits now and hidden ones in idle time (same path as a panel resize).
   // Tracks only the three values (editing a shortcut or adding a tab must not re-render every terminal).
@@ -171,14 +130,8 @@ function App() {
   const [panes, setPanes] = createSignal<Pane>(DEFAULT_PANES);
   const shown = (id: PanelId) => isShown(panes(), id);
   const [tabsWidth, setTabsWidth] = createSignal(240);
-  // Prompts prepared in advance, per repo; saved on each change (a user action, never in the background).
-  const [promptLists, setPromptLists] = createSignal<PromptLists>({});
-  const promptRepo = () => panelTab()?.root ?? panelTab()?.cwd;
-  const promptsKey = () => promptKey(promptRepo() ?? "");
-  const changePrompts = (next: PromptLists) => {
-    setPromptLists(next);
-    invoke("prompts_save", { value: next });
-  };
+  // Prompts prepared in advance, for the repo (else the folder) the panels show.
+  const prompts = createPromptStore(() => panelTab()?.root ?? panelTab()?.cwd);
   // While a panel edge is dragged the terminal is not re-wrapped (100+ ms each): only on release.
   let dragging = false;
   const onDragging = (d: boolean) => {
@@ -236,7 +189,7 @@ function App() {
     tab.unread = false;
     fadeDoneWhenSeen(tab);
     const g = groups().find((g) => g.id === tab.group);
-    if (g?.collapsed) updateGroup(g.id, { collapsed: false });
+    if (g?.collapsed) grouping.update(g.id, { collapsed: false });
     if (import.meta.env.DEV) {
       requestAnimationFrame(() => console.debug(`tab switch ${(performance.now() - t0).toFixed(1)} ms`));
     }
@@ -315,20 +268,7 @@ function App() {
    */
   function newTab(
     saved?: SavedTab,
-    opts: {
-      cwd?: string;
-      name?: string;
-      group?: string;
-      startAgent?: string;
-      shell?: string;
-      behind?: Tab;
-      clone?: { url: string; name: string };
-      admin?: boolean;
-      /** Closed once this tab's shell shows its first prompt (`replacing`). */
-      replaces?: Tab;
-      /** Opened from outside (the Explorer menu, another instance): last, ungrouped, with the default shell. */
-      alone?: boolean;
-    } = {},
+    opts: NewTabOptions = {},
   ): Promise<Tab> {
     const tab = new Tab();
     // The tab it is opened from, which it takes after.
@@ -433,71 +373,8 @@ function App() {
     activate(order[neighbour(order.indexOf(cur), order.length, dir)]);
   }
 
-  function move(tab: Tab, spot: Spot<Tab>) {
-    const r = moveTab(tabs(), groups(), tab, spot);
-    batch(() => {
-      tab.group = r.group;
-      setTabs(r.tabs);
-    });
-  }
-
-  function updateGroup(id: string, patch: Partial<Group>) {
-    setGroups(groups().map((g) => (g.id === id ? { ...g, ...patch } : g)));
-  }
-
-  function newGroup(tab: Tab) {
-    const id = `g${Date.now()}`;
-    batch(() => {
-      setGroups([...groups(), { id, name: `Group ${groups().length + 1}`, collapsed: false }]);
-      tab.group = id; // the group stands where the tab is
-    });
-  }
-
-  function deleteGroup(id: string) {
-    batch(() => {
-      for (const t of tabs()) if (t.group === id) t.group = undefined;
-      setGroups(groups().filter((g) => g.id !== id));
-    });
-  }
-
-  /**
-   * Closes every tab of the group, then the group (the window closes if no tab is left, as for a last tab).
-   * Asks first when the group has tabs.
-   */
-  function closeGroup(id: string) {
-    const closing = tabs().filter((t) => t.group === id);
-    const name = groups().find((g) => g.id === id)?.name;
-    if (closing.length && !confirm(`Close the group “${name}” and its ${plural(closing.length, "tab")}?`)) return;
-    for (const t of closing) closeTab(t);
-    setGroups(groups().filter((g) => g.id !== id));
-  }
-
-  // Re-wrapping a terminal's scrollback to a new width costs ~100+ ms. After a width change (panel toggle,
-  // window resize), hidden tabs are resized in idle time, nearest first, instead of on their next switch.
-  let idleJob = 0;
-  function resizeHiddenTabs() {
-    cancelIdleCallback(idleJob);
-    const cur = active();
-    if (!cur) return;
-    const { cols, rows } = cur.view.term;
-    const order = visualOrder(tabs(), groups());
-    const at = order.indexOf(cur);
-    const pending = order
-      .filter((t) => t !== cur)
-      .sort((a, b) => Math.abs(order.indexOf(a) - at) - Math.abs(order.indexOf(b) - at));
-    const step = () => {
-      pending.shift()?.view.resizeTo(cols, rows);
-      if (pending.length) idleJob = requestIdleCallback(step);
-    };
-    idleJob = requestIdleCallback(step);
-  }
-
-  /** The terminals' area changed size: the visible ones refit now, hidden tabs in idle time. */
-  function refitAll() {
-    active()?.view.refit();
-    for (const v of consoles.views()) v.refit();
-    resizeHiddenTabs();
-  }
+  const openers = createOpeners({ active, activate, newTab: (opts) => newTab(undefined, opts) });
+  const refitAll = createRefit({ active, order: () => visualOrder(tabs(), groups()), panelViews: () => consoles.views() });
 
   function togglePanel(id: PanelId) {
     setPanes(toggle(panes(), id));
@@ -552,7 +429,7 @@ function App() {
     agents,
     startAgent: (from, o) =>
       newTab(undefined, { cwd: o.cwd, name: o.name, group: from.group, startAgent: o.agent, shell: from.shell, behind: from }),
-    worktree: (from, branch) => addWorktree(from.root, branch),
+    worktree: (from, branch) => openers.addWorktree(from.root, branch),
   });
 
   function onAgentStatus({ pty, harness, status, message }: AgentStatus) {
@@ -623,90 +500,7 @@ function App() {
     }
   }
 
-  /**
-   * The same tab (folder, name, group, shell) with its shell run as administrator by Windows' sudo, inline: the
-   * new tab opens after it and the old one closes at the new shell's first prompt, so a refused UAC prompt
-   * (the new shell exits) leaves the old tab as it was.
-   */
-  async function restartAsAdmin(tab: Tab) {
-    const state = await invoke<string>("sudo_state");
-    if (state === "missing") return alert("Running a tab as administrator needs sudo for Windows (Windows 11 24H2 or later).");
-    if (state === "off") {
-      const open = confirm(
-        "Rift runs a tab as administrator with Windows' own sudo, inside the tab.\n\n" +
-          'Turn it on once in Settings > System > For developers: "Enable sudo", then set ' +
-          '"Configure how sudo runs applications" to "Inline".\n\nOpen those settings now?',
-      );
-      if (open) invoke("sudo_settings");
-      return;
-    }
-    activate(tab);
-    newTab(undefined, { cwd: tab.cwd, name: tab.name, group: tab.group, shell: tab.shell, admin: true, replaces: tab });
-  }
-
-  /** "url [folder]" from the clone dialog: a new tab in the folder that receives the clone, cloning then going in. */
-  async function cloneRepo(input: string) {
-    const base = cloneBase(active() ?? {});
-    const plan = base ? clonePlan(input, base) : undefined;
-    const problem = !plan
-      ? "Type a repository URL, and the folder to clone into if the URL does not name one."
-      : await invoke<string | null>("git_clone_check", { url: plan.url, name: plan.name });
-    if (problem || !plan) return alert(problem);
-    try {
-      await invoke("fs_list", { dir: plan.parent });
-    } catch {
-      return alert(`${plan.parent} does not exist.`);
-    }
-    setCloning(false);
-    newTab(undefined, { cwd: plan.parent, clone: { url: plan.url, name: plan.name } });
-  }
-
-  /** A new branch in its own worktree next to the repo; resolves to the worktree's folder. */
-  const addWorktree = (root: string | undefined, branch: string) => invoke<string>("git_worktree_add", { root, branch });
-
-  /** A parallel agent: new branch + git worktree next to the repo, opened in a tab running a new `agent`. */
-  async function newWorktree(from: Tab, agent: Agent, branch: string) {
-    setWorktreeFrom(undefined);
-    if (!from.root) return;
-    try {
-      const dir = await addWorktree(from.root, branch);
-      newTab(undefined, { cwd: dir, name: branch, group: from.group, startAgent: agent.id });
-    } catch (e) {
-      alert(`Could not create the worktree: ${e}`);
-      active()?.shown.focus();
-    }
-  }
-
-  /** The area an element belongs to (`data-zoom`); outside any (sidebar, top bar), none. */
-  const zoomArea = (el: EventTarget | null) =>
-    ((el as Element | null)?.closest?.("[data-zoom]") as HTMLElement | null)?.dataset.zoom as ZoomArea | undefined;
-
-  // Applied live, saved once the zooming stops: a wheel spin would otherwise write settings.json per notch.
-  let zoomSave = 0;
-  function zoom(area: ZoomArea, step: number) {
-    const next = zoomed(settings(), area, step);
-    if (next === settings()) return;
-    setSettings(next);
-    clearTimeout(zoomSave);
-    zoomSave = setTimeout(saveSettings, 500);
-  }
-
-  // Ctrl+wheel (also a touchpad pinch) resizes what is under the cursor, never the whole page.
-  let wheelPending = 0;
-  function onWheel(e: WheelEvent) {
-    if (!e.ctrlKey) return;
-    e.preventDefault();
-    e.stopPropagation(); // xterm would scroll
-    const area = zoomArea(e.target);
-    const r = wheelSteps(wheelPending, e.deltaY, e.deltaMode);
-    wheelPending = r.pending;
-    if (area && r.steps) zoom(area, Math.sign(r.steps));
-  }
-  document.addEventListener("wheel", onWheel, { capture: true, passive: false });
-  onCleanup(() => document.removeEventListener("wheel", onWheel, { capture: true }));
-
-  // The focused area; the terminal when the focus is nowhere in particular.
-  const zoomFocused = (step: number) => zoom(zoomArea(document.activeElement) ?? "terminal", step);
+  const zoomFocused = createZoom({ settings, setSettings, save: saveSettings });
 
   // One handler per shortcut action (a missing one does not compile).
   const shortcuts: Record<Action, () => void> = {
@@ -817,15 +611,13 @@ function App() {
       frame = requestAnimationFrame(refitAll);
     }));
     resize.observe(host);
-    const onSystemTheme = (e: MediaQueryListEvent) => setSystemIsDark(e.matches);
-    systemDark.addEventListener("change", onSystemTheme);
     // Settings first: restored terminals are created with the right theme and font.
     invoke("settings_load")
       .then((saved) => setSettings(mergeSettings(saved)))
       .finally(restore);
     checkIntegrations();
     refreshMcp();
-    invoke("prompts_load").then((saved) => setPromptLists(mergePrompts(saved)));
+    prompts.load();
     invoke<string[] | null>("bench_dirs").then(async (dirs) => {
       if (!dirs) {
         // Not in dev (would offer the latest release over local work) nor in the bench.
@@ -855,7 +647,6 @@ function App() {
     });
     onCleanup(() => {
       window.removeEventListener("keydown", onKey, true);
-      systemDark.removeEventListener("change", onSystemTheme);
       unlisten.forEach((u) => u.then((f) => f()));
       notificationClicks.then((l) => l.unregister());
       closeRequests.then((f) => f());
@@ -900,19 +691,19 @@ function App() {
     if (id === "prompts") {
       return (
         <Prompts
-          repo={promptRepo()}
-          prompts={promptLists()[promptsKey()] ?? []}
-          onAdd={(text) => changePrompts(addPrompt(promptLists(), promptsKey(), text))}
-          onEdit={(i, text) => changePrompts(editPrompt(promptLists(), promptsKey(), i, text))}
-          onRemove={(i) => changePrompts(removePrompt(promptLists(), promptsKey(), i))}
-          onMove={(from, to) => changePrompts(movePrompt(promptLists(), promptsKey(), from, to))}
+          repo={prompts.repo()}
+          prompts={prompts.list()}
+          onAdd={prompts.add}
+          onEdit={prompts.edit}
+          onRemove={prompts.remove}
+          onMove={prompts.move}
           onSend={(i) => {
             const tab = active();
-            const text = promptLists()[promptsKey()]?.[i];
+            const text = prompts.list()[i];
             if (!tab || !text) return;
             if (tab.current >= 0) docs.show(tab, -1);
             tab.view.paste(text);
-            changePrompts(removePrompt(promptLists(), promptsKey(), i));
+            prompts.remove(i);
           }}
           onClose={() => togglePanel("prompts")}
         />
@@ -1042,12 +833,12 @@ function App() {
           onClose={closeTab}
           onNewTab={(shell) => newTab(undefined, shell ? { shell } : {})}
           shells={shells()}
-          onMoveTab={move}
-          onMoveGroup={(id, spot) => setTabs(moveGroup(tabs(), groups(), id, spot))}
-          onNewGroup={newGroup}
-          onUpdateGroup={updateGroup}
-          onDeleteGroup={deleteGroup}
-          onCloseGroup={closeGroup}
+          onMoveTab={grouping.move}
+          onMoveGroup={grouping.moveGroup}
+          onNewGroup={grouping.create}
+          onUpdateGroup={grouping.update}
+          onDeleteGroup={grouping.remove}
+          onCloseGroup={grouping.close}
           filesShown={shown("explorer")}
           onToggleFiles={() => togglePanel("explorer")}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -1058,35 +849,35 @@ function App() {
           filter={filter()}
           onFilter={setFilter}
           agents={agents()}
-          onNewWorktree={(tab, agent) => setWorktreeFrom({ tab, agent })}
-          onRestartAsAdmin={IS_WINDOWS ? restartAsAdmin : undefined}
-          onClone={() => setCloning(true)}
+          onNewWorktree={(tab, agent) => openers.setWorktreeFrom({ tab, agent })}
+          onRestartAsAdmin={IS_WINDOWS ? openers.restartAsAdmin : undefined}
+          onClone={() => openers.setCloning(true)}
           messages={messaging.counts}
           rename={renameRequest()}
           onFocusTerminal={() => active()?.shown.focus()}
         />
         <Resizer edge="right" size={tabsWidth()} min={160} max={480} onResize={setTabsWidth} onDragging={onDragging} />
       </div>
-      <Show when={worktreeFrom()}>
+      <Show when={openers.worktreeFrom()}>
         {(from) => (
           <PromptDialog
             title={`New ${from().agent.name} in a worktree`}
             placeholder="Branch name, e.g. feature/login"
             hint={`A new branch from the current commit, checked out next to the repo in ${folderName(from().tab.root ?? "")}.worktrees/, with a new agent session.`}
             confirm="Create"
-            onSubmit={(branch) => newWorktree(from().tab, from().agent, branch)}
-            onCancel={() => (setWorktreeFrom(undefined), active()?.shown.focus())}
+            onSubmit={(branch) => openers.newWorktree(from().tab, from().agent, branch)}
+            onCancel={() => (openers.setWorktreeFrom(undefined), active()?.shown.focus())}
           />
         )}
       </Show>
-      <Show when={cloning()}>
+      <Show when={openers.cloning()}>
         <PromptDialog
           title="Clone a repository"
           placeholder="https://github.com/user/repo.git"
           hint={`Into ${cloneBase(active() ?? {}) ?? "your home folder"}, in a new tab that then stands in the clone. To clone elsewhere, add a folder after the URL, as with git clone.`}
           confirm="Clone"
-          onSubmit={cloneRepo}
-          onCancel={() => (setCloning(false), active()?.shown.focus())}
+          onSubmit={openers.cloneRepo}
+          onCancel={() => (openers.setCloning(false), active()?.shown.focus())}
         />
       </Show>
       <Show when={settingsOpen()}>
