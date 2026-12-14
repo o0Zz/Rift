@@ -234,6 +234,11 @@ fn session_freeze(session: State<SessionStore>) {
 }
 
 #[tauri::command]
+fn session_unfreeze(session: State<SessionStore>) {
+    session.unfreeze();
+}
+
+#[tauri::command]
 fn session_update(
     session: State<SessionStore>,
     tabs: Vec<TabInfo>,
@@ -646,6 +651,7 @@ pub fn run() {
             session_restore,
             session_update,
             session_freeze,
+            session_unfreeze,
             scrollback_save,
             scrollback_load,
             scrollback_prune,

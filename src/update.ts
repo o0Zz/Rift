@@ -47,7 +47,12 @@ export function startUpdates(
   async function install(restart: boolean) {
     if (!ready) return;
     await invoke("session_freeze"); // the installer kills Rift: the session must not change anymore
-    await ready.install({ restartAfterInstall: restart });
+    try {
+      await ready.install({ restartAfterInstall: restart });
+    } catch (e) {
+      await invoke("session_unfreeze"); // Rift goes on: its session is saved again
+      throw e;
+    }
   }
 
   setInterval(poll, EVERY);

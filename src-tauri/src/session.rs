@@ -216,6 +216,11 @@ impl SessionStore {
         self.write(&mut inner);
     }
 
+    /// An update that did not install: Rift goes on, and so does its session.
+    pub fn unfreeze(&self) {
+        self.inner.lock().unwrap().frozen = false;
+    }
+
     pub fn freeze(&self) {
         let mut inner = self.inner.lock().unwrap();
         if !inner.frozen {
@@ -337,6 +342,19 @@ mod tests {
             },
         );
         assert_eq!(store.load().tabs[0].agent, None);
+    }
+
+    #[test]
+    fn a_failed_update_lets_the_session_change_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SessionStore::new(dir.path().join("session.json"));
+        store.update_tabs(vec![tab(1, "a")], 0, Value::Null);
+        store.freeze();
+        store.update_tabs(vec![tab(1, "a"), tab(2, "b")], 0, Value::Null);
+        assert_eq!(store.load().tabs.len(), 1);
+        store.unfreeze();
+        store.update_tabs(vec![tab(1, "a"), tab(2, "b")], 0, Value::Null);
+        assert_eq!(store.load().tabs.len(), 2);
     }
 
     #[test]

@@ -572,7 +572,8 @@ function App() {
         const hit = shellOf(e.payload);
         if (!hit) return;
         // The tab's own shell ends the tab; a terminal panel's shell only leaves its panel.
-        if (hit.shell.place === "main") closeTab(hit.tab, true);
+        // Unsaved documents: asked first, and the tab stays (its shell gone) when the user keeps them.
+        if (hit.shell.place === "main") closeTab(hit.tab);
         else consoles.close(hit.shell.place, hit.tab);
       }),
       listen<AgentStatus>("agent-status", (e) => onAgentStatus(e.payload)),
@@ -587,15 +588,15 @@ function App() {
       listen<string>("open-dir", (e) => newTab(undefined, { cwd: e.payload, alone: true })),
     ];
     // Closing while agents work or wait would kill them: ask first. Then install a downloaded update.
-    const closeRequests = win.onCloseRequested(async (event) => {
+    const mayClose = () => {
       const busy = tabs()
         .flatMap((t) => t.shells)
         .filter((s) => s.status === "working" || s.status === "blocked").length;
-      if (busy && !confirm(`${plural(busy, "agent")} still working or waiting for you. Close Rift anyway?`)) {
-        event.preventDefault();
-        return;
-      }
-      if (!mayDiscard(tabs().flatMap((t) => t.docs))) {
+      if (busy && !confirm(`${plural(busy, "agent")} still working or waiting for you. Close Rift anyway?`)) return false;
+      return mayDiscard(tabs().flatMap((t) => t.docs));
+    };
+    const closeRequests = win.onCloseRequested(async (event) => {
+      if (!mayClose()) {
         event.preventDefault();
         return;
       }
@@ -621,7 +622,15 @@ function App() {
     invoke<string[] | null>("bench_dirs").then(async (dirs) => {
       if (!dirs) {
         // Not in dev (would offer the latest release over local work) nor in the bench.
-        if (!import.meta.env.DEV) updater = startUpdates((version, restart) => setUpdate({ version, restart: () => saveAll().then(restart) }));
+        if (!import.meta.env.DEV) updater = startUpdates((version, restart) => setUpdate({
+            version,
+            // "Restart now" asks what closing the window asks.
+            restart: async () => {
+              if (!mayClose()) return;
+              await saveAll();
+              await restart().catch((e) => alert(`Could not install the update: ${e}`));
+            },
+          }));
         return;
       }
       const bench = await import("./bench");

@@ -76,7 +76,7 @@ export function createSessionSave(o: {
 export function saveHistories(tabs: Tab[]) {
   return Promise.all(
     tabs
-      .filter((t) => !t.agent)
+      .filter((t) => !t.main.agent) // its own terminal: an agent in a terminal panel does not count
       .map((t) => invoke("scrollback_save", { id: t.snap, data: t.view.snapshot() }).catch(() => {})),
   );
 }

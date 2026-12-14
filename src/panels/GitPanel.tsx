@@ -244,23 +244,27 @@ export function GitPanel(props: {
 
   const generate = () =>
     act("generate", async () => {
-      setMessage(await invoke<string>("commit_message", { root: props.root, files: files(picked()) }));
+      // Up to two minutes: the panel may show another repo by then, whose message is not this one.
+      const root = props.root;
+      const text = await invoke<string>("commit_message", { root, files: files(picked()) });
+      if (props.root === root) setMessage(text);
     });
 
   async function commit(andPush = false) {
     if (!canCommit()) return;
+    const root = props.root; // the panel may show another repo once the commit (its hooks) is done
     const done = await act("commit", async () => {
-      const summary = await invoke<string>("git_commit", { root: props.root, files: files(picked()), message: message() });
+      const summary = await invoke<string>("git_commit", { root, files: files(picked()), message: message() });
       setMessage("");
       return summary;
     });
     if (!done) return;
     headMoved();
-    if (andPush) push();
+    if (andPush) push(root);
   }
 
-  async function push() {
-    if (await act("push", () => invoke<string>("git_push", { root: props.root }))) props.onHeadChanged?.();
+  async function push(root = props.root) {
+    if (await act("push", () => invoke<string>("git_push", { root }))) props.onHeadChanged?.();
   }
 
   async function pull() {
@@ -432,7 +436,7 @@ export function GitPanel(props: {
               <span class="pull-badge">{props.behind! > 99 ? "99+" : props.behind}</span>
             </Show>
           </button>
-          <button class="icon-btn" title="Push" disabled={!!busy()} onClick={push}>
+          <button class="icon-btn" title="Push" disabled={!!busy()} onClick={() => push()}>
             <Icon name="push" />
           </button>
         </Show>

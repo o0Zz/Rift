@@ -77,6 +77,7 @@ export class DocView {
 
   /** Selects `at` in the editor (a search result); a Markdown file leaves the reader for it. */
   goTo(at: Spot) {
+    if (isImage(this.path)) return; // an .svg found by the search: it stays an image (its text was never read)
     if (this.editor) return this.editor.select(at);
     this.spot = at;
     if (this.editing) return; // the editor comes with the first read
