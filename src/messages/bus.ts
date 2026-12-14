@@ -70,7 +70,12 @@ export function startRefusal(startedByAgent: boolean, started: number): string |
   if (started >= MAX_STARTS) return `You already started ${MAX_STARTS} agents, the limit.`;
 }
 
-const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+/** Text from an agent, without control characters (tab and newline kept): an ESC would end the bracketed paste
+ * it is delivered in, and what follows would be typed as keys. */
+const text = (v: unknown) => {
+  const s = typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "").trim() : "";
+  return s || undefined;
+};
 
 /** send_message's arguments, or what is wrong with them. */
 export function messageArgs(args: unknown): { to: number; message: string } | string {

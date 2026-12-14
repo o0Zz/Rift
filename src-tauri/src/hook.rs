@@ -65,13 +65,20 @@ fn send(pipe: &str, msg: &HookMessage) -> std::io::Result<()> {
 
 /// Accepts hook connections forever, one message per connection, handled in arrival order
 /// (a `Stop` must never be applied before the `PostToolUse` that preceded it).
+/// The most a client may send: more is cut (and then fails to parse), so none can fill the memory.
+pub const MAX_MESSAGE: u64 = 4 << 20;
+
 pub async fn serve(name: String, on_message: impl Fn(HookMessage)) -> std::io::Result<()> {
     let mut listener = transport::Listener::bind(&name)?;
     loop {
         let mut conn = transport::accept(&mut listener, "hook").await;
         let mut buf = Vec::new();
         // A hook writes one line and closes at once: a client that hangs is dropped.
-        let read = tokio::time::timeout(Duration::from_secs(2), conn.read_to_end(&mut buf)).await;
+        let read = tokio::time::timeout(
+            Duration::from_secs(2),
+            (&mut conn).take(MAX_MESSAGE).read_to_end(&mut buf),
+        )
+        .await;
         if matches!(read, Ok(Ok(_)))
             && let Ok(msg) = serde_json::from_slice(&buf)
         {

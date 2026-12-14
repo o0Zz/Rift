@@ -88,6 +88,15 @@ pub fn read_json_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
         .unwrap_or_default()
 }
 
+/// A number no other process can guess: in the names of the pipe and of the shell init folder, which another
+/// user could otherwise create first under a shared temp folder.
+pub fn nonce() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish()
+}
+
 /// The per-user runtime folder when there is one (only this user can use it), else the temp folder.
 pub fn runtime_dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")

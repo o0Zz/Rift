@@ -66,6 +66,7 @@ describe("limits", () => {
 describe("arguments", () => {
   it("checks send_message", () => {
     expect(messageArgs({ to: 4, message: " hi " })).toEqual({ to: 4, message: "hi" });
+    expect(messageArgs({ to: 4, message: "a\u001b[201~\rb\n\tc" })).toEqual({ to: 4, message: "a[201~b\n\tc" });
     expect(messageArgs({ to: "4", message: "hi" })).toEqual({ to: 4, message: "hi" });
     expect(messageArgs({ to: "x", message: "hi" })).toMatch(/agent id/);
     expect(messageArgs({ to: 4, message: "  " })).toMatch(/empty/);

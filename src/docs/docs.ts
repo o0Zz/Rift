@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Tab } from "../tabs/Tab";
 import type { Spot } from "./editor";
 import { DocView } from "./DocView";
-import { afterClose, placeDoc } from "./place";
+import { afterClose, isProgram, placeDoc } from "./place";
 
 /** Whether `docs` may be closed: none has unsaved changes, or the user agrees to lose them. */
 export function mayDiscard(docs: { dirty: boolean; name: string }[]): boolean {
@@ -20,9 +20,9 @@ export function createDocs(o: { host(): HTMLElement; active(): Tab | undefined; 
   // shown in the file manager, never opened (a link to an .exe would run it).
   function make(tab: Tab, path: string, fromLink = false): DocView {
     const doc: DocView = new DocView(o.host(), path, {
-      // Not text (binary, too big): the default app opens it instead.
+      // Not text (binary, too big): the default app opens it instead, unless opening it would run it.
       onNotText: () => {
-        invoke(fromLink ? "fs_reveal" : "fs_open", { path });
+        invoke(fromLink || isProgram(path) ? "fs_reveal" : "fs_open", { path });
         const i = tab.docs.indexOf(doc);
         if (i >= 0) close(tab, i, true);
       },

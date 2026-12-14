@@ -148,9 +148,11 @@ pub fn hook_command(exe: &Path, id: &str, shell: HookShell) -> String {
     }
 }
 
-/// Session ids handed to a resume command line: letters, digits, `-` and `_` only (no shell syntax).
+/// Session ids handed to a resume command line: letters, digits, `-` and `_` only (no shell syntax), and
+/// not starting with `-` (it would be read as an option of the agent).
 pub fn safe_id(id: &str) -> bool {
-    !id.is_empty()
+    !id.starts_with('-')
+        && !id.is_empty()
         && id.len() <= 128
         && id
             .chars()
@@ -372,6 +374,7 @@ mod tests {
         assert!(safe_id("thr_example"));
         assert!(!safe_id("x; rm -rf ~"));
         assert!(!safe_id("$(id)"));
+        assert!(!safe_id("--yolo"));
         assert!(!safe_id(""));
     }
 

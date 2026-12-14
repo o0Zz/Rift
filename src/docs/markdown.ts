@@ -9,7 +9,11 @@ import { dirOf } from "../paths";
  */
 export function renderMarkdown(text: string): string {
   const html = marked.parse(text, { gfm: true, async: false }) as string;
-  return DOMPurify.sanitize(html, { FORBID_TAGS: ["style", "form", "iframe"], FORBID_ATTR: ["style"] });
+  return DOMPurify.sanitize(html, {
+    // `map`/`area`: links that `onLink` does not catch, so a click would navigate the app.
+    FORBID_TAGS: ["style", "form", "iframe", "map", "area"],
+    FORBID_ATTR: ["style", "usemap"],
+  });
 }
 
 /**

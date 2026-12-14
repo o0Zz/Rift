@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterClose, isImage, placeDoc } from "./place";
+import { afterClose, isImage, isProgram, placeDoc } from "./place";
 
 const doc = (path: string, dirty = false) => ({ path, dirty });
 
@@ -32,6 +32,11 @@ describe("afterClose", () => {
     expect(afterClose(0, 0)).toBe(-1);
     expect(afterClose(-1, 0)).toBe(-1);
   });
+});
+
+it("knows the files that run when opened", () => {
+  for (const p of ["a.png.exe", "C:\\x\\Setup.MSI", "notes.lnk", "x.scr"]) expect(isProgram(p)).toBe(true);
+  for (const p of ["a.pdf", "exe", "a.exe.zip", "report.docx"]) expect(isProgram(p)).toBe(false);
 });
 
 it("shows images in Rift, any case; other binaries go to the default app", () => {

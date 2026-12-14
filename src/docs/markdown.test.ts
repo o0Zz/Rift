@@ -23,6 +23,11 @@ describe("renderMarkdown", () => {
     expect(html).toContain("<code>npm test</code>");
   });
 
+  it("drops image maps: their links would navigate the app", () => {
+    const html = renderMarkdown('<img src="a.png" usemap="#m"><map name="m"><area href="https://example.com"></map>');
+    expect(html).not.toMatch(/usemap|<map|<area/);
+  });
+
   it("never lets a file bring scripts, handlers or javascript: links into Rift", () => {
     const html = renderMarkdown(
       [

@@ -579,7 +579,7 @@ pub fn run() {
         .setup(|app| {
             let home = app.path().home_dir()?;
             // Per-process pipe: hooks reach the Rift instance that owns their tab.
-            let pipe = format!("rift-{}", std::process::id());
+            let pipe = format!("rift-{}-{:x}", std::process::id(), state::nonce());
 
             // The bench never reads nor overwrites the user's files: fresh temp ones, default settings.
             let data_dir = data_dir_override().map_or_else(|| app.path().app_data_dir(), Ok)?;

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
 use crate::pty::TabId;
 use crate::transport::{self, Outside};
@@ -189,7 +189,7 @@ where
     // The client writes its line at once: one that hangs is dropped.
     tokio::time::timeout(
         Duration::from_secs(2),
-        tokio::io::BufReader::new(&mut conn).read_line(&mut line),
+        tokio::io::BufReader::new((&mut conn).take(crate::hook::MAX_MESSAGE)).read_line(&mut line),
     )
     .await
     .map_err(|_| std::io::ErrorKind::TimedOut)??;
