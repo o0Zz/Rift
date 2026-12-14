@@ -12,6 +12,7 @@ import {
   type Change,
 } from "./gitOps";
 import { diffLineClass } from "./diff";
+import { CommitInfo, CommitRows, type Commit } from "./GitHistory";
 import { inRepo } from "../paths";
 import { clickHow, clickPick } from "../ui/pick";
 import { isDeleteKey, TRASH_NAME } from "./fileOps";
@@ -23,21 +24,6 @@ import { plural } from "../ui/plural";
 import { PromptDialog } from "../ui/PromptDialog";
 import { Resizer } from "../ui/Resizer";
 
-type Ref = { name: string; kind: "head" | "branch" | "remote" | "tag" };
-type Commit = {
-  hash: string;
-  short: string;
-  author: string;
-  email: string;
-  /** Relative ("3 hours ago"); `when` is the exact date. */
-  date: string;
-  when: string;
-  subject: string;
-  body: string;
-  refs: Ref[];
-  /** Commits it holds (itself and its ancestors): the first commit is 1; null in a very large history. */
-  number: number | null;
-};
 type Branch = { name: string; current: boolean; remote: boolean };
 type Busy = "commit" | "generate" | "push" | "pull" | "branch" | "discard";
 
@@ -540,28 +526,7 @@ export function GitPanel(props: {
             <Loaded value={commits()}>
               {(log) => (
                 <Show when={log().length} fallback={<div class="tree-note">No commits yet</div>}>
-                  <For each={log()}>
-                    {(commit) => (
-                      <div
-                        class="git-commit"
-                        classList={{ active: inRange(order(), picks(), commit.hash) }}
-                        title={`${commit.short} · ${commit.author} · ${commit.date}\n${commit.subject}`}
-                        // Shift+click would also select the page's text.
-                        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-                        onClick={(e) => pick(commit.hash, e.shiftKey)}
-                      >
-                        <Show when={commit.number}>
-                          <span class="git-num">#{commit.number}</span>
-                        </Show>
-                        <span class="git-hash">{commit.short}</span>
-                        <For each={commit.refs}>
-                          {(ref) => <span class={`git-ref ${ref.kind}`}>{ref.name}</span>}
-                        </For>
-                        <span class="git-subject">{commit.subject}</span>
-                        <span class="git-when">{commit.date}</span>
-                      </div>
-                    )}
-                  </For>
+                  <CommitRows log={log()} picked={(hash) => inRange(order(), picks(), hash)} onPick={pick} />
                 </Show>
               )}
             </Loaded>
@@ -573,15 +538,7 @@ export function GitPanel(props: {
               <Show when={picked1()}>
                 {(c) => (
                   <>
-                  <div class="git-commit-info" style={sized(infoHeight())}>
-                    <div class="git-commit-meta">
-                      <b>{c().author}</b> &lt;{c().email}&gt; · {c().when} ({c().date})
-                    </div>
-                    <div class="git-commit-msg">
-                      <b>{c().subject}</b>
-                      <Show when={c().body}>{"\n\n" + c().body}</Show>
-                    </div>
-                  </div>
+                  <CommitInfo commit={c()} style={sized(infoHeight())} />
                   {handle(infoHeight, setInfoHeight)}
                   </>
                 )}

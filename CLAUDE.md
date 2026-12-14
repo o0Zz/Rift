@@ -41,29 +41,40 @@ src-tauri/src/
   shell.rs          per-OS shells + integration (cwd reporting, startup command), user rc files untouched
   session.rs        what to restore: tabs (cwd, opaque ui) + agent session per tab
   scrollback.rs     per-tab history (`<id>.ans`) saved on close, shown again on restore
-  hook.rs           `rift hook` client + server: named pipe (Windows) / Unix socket
+  hook.rs           `rift hook` client + server, one message per connection, in order
   mcp.rs            `rift mcp`: agents' MCP server (stdio), calls forwarded to the app on `<pipe>-mcp`
+  transport.rs      what both use to reach the app: named pipe (Windows) / Unix socket, RIFT_TAB_ID + RIFT_PIPE
   agents/           AgentHarness trait + adapters (claude, codex, gemini, copilot); config.rs: hook files, one-shot runs
   git.rs            branch from .git/HEAD (no process); status/diff/stats/commit/worktree via git CLI
   process.rs        runs git and one-shots: no window, stdin + both outputs at once, killed with its children on timeout
-  files.rs          one directory level per call (never recursive)
+  files.rs          the panels' file operations: one directory level per call (never recursive), text, rename, copy, trash
+  state.rs          Rift's own files: atomic write, rolling backups, `JsonFile` (settings.json, prompts.json)
+  log.rs            `rift.log`
   search.rs         Search panel: text in every file under a folder (ignore + regex crates), on Enter only
-  settings.rs       settings.json (frontend owns its shape)
   editor.rs         external editor (Settings → General): detached, never waited for
-  explorer_menu.rs  "Open in Rift" registry entries (HKCU) + `rift.exe <dir>` parsing
+  explorer_menu.rs  "Open in Rift" registry entries (HKCU)
+  launch.rs         `rift.exe <dir>` parsing
   explorer_window.rs  Windows: brings forward a File Explorer window already on a folder (Shell COM)
-  lib.rs / main.rs  Tauri commands + setup / `rift hook|status <harness>`, `rift mcp`, else the app
+  commands/         Tauri commands of the panels: fs.rs (files, search, documents, editor), git.rs
+  lib.rs / main.rs  the other Tauri commands + setup / `rift hook|status <harness>`, `rift mcp`, else the app
 src/
   App.tsx           wiring: restore, keys (one handler per action), agent status, panels, Enable banners
-  tabs/             layout.ts (pure: order, moves, titles, notify rule), Tab.ts + Shell.ts (Solid signals), Sidebar, TopBar,
-                    GitStats, icons, nav, usage.ts (status line numbers), session.ts (debounced save, histories), gitWatch.ts
-  terminal/         TermView.ts (one xterm per shell), themes.ts, osc.ts, paths.ts
+  paths.ts          file paths as text (pure: folderName, joinPath, parentDir, isUnder, repoPath...)
+  platform.ts       IS_MAC, IS_WINDOWS
+  tabs/             layout.ts (pure: order, moves, titles, filters), agent.ts (pure: status, interrupt and notify rules),
+                    Tab.ts + Shell.ts (Solid signals), groups.ts, openers.ts (admin restart, clone, worktree), Sidebar,
+                    TopBar, GitStats, icons, nav, usage.ts (status line numbers), session.ts (debounced save, histories),
+                    gitWatch.ts
+  terminal/         TermView.ts (one xterm per shell), refit.ts (hidden tabs in idle time), themes.ts, osc.ts,
+                    paths.ts (printed paths, quoting)
   panels/           panes.ts (tree of splits, pure), PaneTree.tsx, Consoles.tsx (terminal panels), Explorer + fileOps.ts,
-                    Search + searchHits.ts, GitPanel, Prompts + promptLists.ts, Messages, diff.ts, fileIcons.ts
+                    Search + searchHits.ts, GitPanel + GitHistory + gitOps.ts (pure), Prompts + promptLists.ts (pure) +
+                    promptStore.ts, Messages, diff.ts, fileIcons.ts
   messages/         bus.ts (pure: queue, prompts, limits, arguments), messaging.ts (answers MCP calls, delivers)
   docs/             docs.ts (open/show/close in a tab), DocView.ts, place.ts (pure), editor.ts + markdown.ts (lazy)
-  ui/               Menu, Resizer (+ resize.ts), Icon, PromptDialog, FindBar, Panel (PanelHead, Loaded)
-  settings/         settings.ts (pure), SettingsPage.tsx
+  ui/               Menu, Resizer (+ resize.ts), Icon, PromptDialog, FindBar, Panel (PanelHead, Loaded), pick.ts (pure:
+                    Shift/Ctrl row picking), plural.ts
+  settings/         settings.ts (pure), look.ts (theme, fonts, scales as CSS variables), zoom.ts, SettingsPage.tsx
   update.ts, bench.ts
 ```
 
@@ -128,7 +139,7 @@ Frontend ↔ backend: Tauri commands, the PTY `Channel`, events (`pty-exit`, `ag
 - Frontend owns the tab list (`session_update`, 300 ms after the last change, at once before closing or updating: `session.flush`); hooks own the agent binding per pty. `SessionStore` writes tmp + rename, never before the first report, never after the freeze (`WindowEvent::Destroyed`).
 - A restored tab binds its session at `pty_open` and runs the harness's `resume_command` in its cwd. `SessionEnded` unbinds only a matching id (`/clear`). Resume ids validated (UUID for Claude, `config::safe_id` for others).
 - Scrollback: on close and before an update restart, each **shell** tab's last 2000 lines (with colors) to `scrollback/<snap>.ans` (tmp + rename), written back under a dim "── restored ──" line. Agent tabs skipped (resume redisplays). Orphans pruned; ids validated.
-- Backups (`files::backup`, `backups/<stem>-<UTC time>.json`, newest 20 per file): settings/prompts before every changed save (identical = no write); session at each page load and before a write that changes tabs or groups (not `active`), at most once a minute, so a burst of closing tabs keeps the state before it. Restore them by hand.
+- Backups (`state::backup`, `backups/<stem>-<UTC time>.json`, newest 20 per file): settings/prompts before every changed save (identical = no write); session at each page load and before a write that changes tabs or groups (not `active`), at most once a minute, so a burst of closing tabs keeps the state before it. Restore them by hand.
 - `session_restore` first resets the store (`restore`: the previous page's tabs are forgotten, so their agents' exit hooks cannot rewrite the file), then closes every tab shell (dev reloads would leak them). The file is read tab by tab: an unreadable tab or file is reported (`problem`, an alert after restore, histories not pruned), the copy is in `backups/`. `rift.log` (512 KB, then `.old`) notes page loads, shell exits, tab count drops and the freeze: rare events only, to tell what happened to lost tabs. Bench mode: fresh temp session/settings/prompts files. `RIFT_DATA_DIR` = isolated profile, no single instance (screenshots, experiments).
 
 ### Agent harness
