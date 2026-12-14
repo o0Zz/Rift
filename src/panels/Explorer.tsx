@@ -312,6 +312,16 @@ export function Explorer(props: {
     run: () => invoke("fs_open", { path: dir }),
   });
 
+  /** `code <dir>`: VS Code brings forward the window that already has this folder open, else opens one. */
+  const openInVsCode = (dir: string): MenuItem => ({
+    label: "Open in VS Code",
+    icon: "external",
+    run: () =>
+      invoke("editor_open", { editor: "code", path: dir, cwd: dir }).catch((e) =>
+        alert(`Could not start VS Code (is \`code\` on PATH?): ${e}`),
+      ),
+  });
+
   /** The tab's git (panel, branch, stats) follows this folder's repo instead of the terminal's. */
   const setGitRoot = (dir: string): MenuItem => ({ label: "Set as git root", icon: "branch", run: () => props.onUseForGit(dir) });
 
@@ -330,6 +340,7 @@ export function Explorer(props: {
       ...(dir
         ? [
             openInFileManager(path),
+            openInVsCode(path),
             ...folderItems(path),
             { label: "Set as root", icon: "folder", run: () => props.onRoot(path) } as const,
             setGitRoot(path),
@@ -441,7 +452,7 @@ export function Explorer(props: {
         }}
         onContextMenu={(e) => {
           const root = props.root;
-          if (root && !(e.target as Element).closest(".tree-row")) menu.open(e, [openInFileManager(root), ...folderItems(root), setGitRoot(root)]);
+          if (root && !(e.target as Element).closest(".tree-row")) menu.open(e, [openInFileManager(root), openInVsCode(root), ...folderItems(root), setGitRoot(root)]);
         }}
         onKeyDown={onKey}
       >
