@@ -104,7 +104,7 @@ Download the latest version from [**Releases**](https://github.com/o0Zz/Rift/rel
 | OS | File |
 |---|---|
 | Windows 10/11 | `Rift_x.y.z_x64-setup.exe` |
-| macOS (Apple Silicon and Intel) | `Rift_x.y.z_universal.dmg`: not signed yet, allow it once in *System Settings → Privacy & Security* |
+| macOS | `Rift_x.y.z_aarch64.dmg` (Apple Silicon) or `Rift_x.y.z_x64.dmg` (Intel): not signed yet, allow it once in *System Settings → Privacy & Security* |
 | Linux | `.AppImage` (updates itself) or `.deb` |
 
 Installed copies update themselves.

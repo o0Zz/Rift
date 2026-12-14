@@ -41,9 +41,13 @@ jobs:
         include:
           - os: windows-latest
           - os: ubuntu-22.04
+          # Apple Silicon and Intel side by side (a universal app compiled both one after the other: ~11 min).
           - os: macos-latest
-            build-args: --target universal-apple-darwin
-            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            build-args: --target aarch64-apple-darwin
+            rust-targets: aarch64-apple-darwin
+          - os: macos-latest
+            build-args: --target x86_64-apple-darwin
+            rust-targets: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -71,9 +75,11 @@ jobs:
         with:
           targets: ${{ matrix.rust-targets }}
 
+      # Same key as ci.yml's installers: a release starts from the dependencies master builds compiled.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: installer-${{ matrix.os }}-${{ matrix.rust-targets }}
 
       - run: npm ci
 
