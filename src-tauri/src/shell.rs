@@ -286,14 +286,23 @@ mod unix {
             .unwrap_or_else(|| fallback.into())
     }
 
-    /// The login shell, then the other shells of /etc/shells that exist (one per name).
+    /// Not a shell to work in: restricted ones (Ubuntu lists rbash: no `cd`) and login stand-ins.
+    pub(super) fn usable(exe: &str) -> bool {
+        let name = exe.rsplit('/').next().unwrap_or(exe);
+        !matches!(
+            name,
+            "rbash" | "rksh" | "rzsh" | "git-shell" | "nologin" | "false"
+        )
+    }
+
+    /// The login shell, then the other shells of /etc/shells that exist (one per name), restricted ones left out.
     pub fn profiles() -> Vec<Profile> {
         let listed = std::fs::read_to_string("/etc/shells").unwrap_or_default();
         let candidates = std::iter::once(login_shell()).chain(
             listed
                 .lines()
                 .map(str::trim)
-                .filter(|l| l.starts_with('/'))
+                .filter(|l| l.starts_with('/') && usable(l))
                 .map(String::from),
         );
         let mut list: Vec<Profile> = Vec::new();
@@ -437,6 +446,15 @@ mod tests {
                 "{id} is always there on Windows"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restricted_shells_are_not_profiles() {
+        assert!(!unix::usable("/bin/rbash"));
+        assert!(!unix::usable("/usr/bin/git-shell"));
+        assert!(unix::usable("/bin/bash") && unix::usable("/usr/bin/zsh"));
+        assert!(!profiles().iter().any(|p| p.id == "rbash"));
     }
 
     #[cfg(windows)]
