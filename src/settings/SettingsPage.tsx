@@ -183,7 +183,7 @@ export function SettingsPage(props: {
                   <label for="editor">
                     External editor
                     <span class="setting-sub">
-                      Double-click a file in the files panel, {IS_MAC ? "Cmd" : "Ctrl"}+Shift+N or the pencil in the top bar. A
+                      "Open in external editor" in the files panel, {IS_MAC ? "Cmd" : "Ctrl"}+Shift+N or the pencil in the top bar. A
                       program name on PATH (notepad++, code) or its full path.
                     </span>
                   </label>

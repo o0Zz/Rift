@@ -666,6 +666,7 @@ function App() {
           onUseForGit={(dir) => panelTab() && pinGit(panelTab()!, dir)}
           onOpenFile={(path) => docs.open(path)}
           onEditFile={openEditor}
+          onRunFile={(path) => invoke("fs_open", { path }).catch(() => openEditor(path))}
           onHistory={panelTab()?.root ? showHistory : undefined}
           onDeleted={(path) => {
             // Its documents close (asking first about unsaved changes); the git panel shows the deletion.

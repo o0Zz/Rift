@@ -75,7 +75,7 @@ function RenameBox(p: { name: string; onDone(name: string): void }) {
 
 /**
  * File tree of the tab's repo (or folder). Each folder is listed once, when first expanded (cached until ⟳).
- * A click opens a file in the tab (`onOpenFile`), a double-click in the external editor (`onEditFile`); a click
+ * A click opens a file in the tab (`onOpenFile`), a double-click in the program its extension is associated with (`onRunFile`); a click
  * selects it: focus stays here, so Delete moves it to the trash and F2 renames it (`onDeleted` closes its documents either way). Keys as in
  * File Explorer: arrows move the selection (Right/Left open/close a folder), Enter opens, typing a name selects it.
  * Several rows as in File Explorer too: Ctrl+click (Cmd on macOS) adds or removes one, Shift+click / Shift+arrows
@@ -85,8 +85,10 @@ export function Explorer(props: {
   root?: string;
   refresh?: number;
   onOpenFile(path: string): void;
-  /** In the external editor (double-click). */
+  /** In the external editor (right-click). */
   onEditFile(path: string): void;
+  /** In the program the OS associates with it (double-click). */
+  onRunFile(path: string): void;
   onDeleted(path: string): void;
   /** Its git history; only in a repo. */
   onHistory?(path: string): void;
@@ -397,7 +399,7 @@ export function Explorer(props: {
                       }
                       body.focus({ preventScroll: true });
                     }}
-                    onDblClick={() => !entry.dir && props.onEditFile(path)}
+                    onDblClick={() => !entry.dir && props.onRunFile(path)}
                     onContextMenu={(e) => fileMenu(e, path, p.dir, entry.dir)}
                   >
                     <span class="tree-chev">{entry.dir && <Icon name={open() ? "down" : "right"} size={12} />}</span>
