@@ -517,6 +517,8 @@ mod tests {
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].tabs.len(), 3);
         // A minute later, the next change backs up again.
+        // (Backups are named to the millisecond: a second one in the same would replace the first.)
+        std::thread::sleep(std::time::Duration::from_millis(2));
         store.inner.lock().unwrap().last_backup = Some(Instant::now() - BACKUP_EVERY);
         store.update_tabs(vec![], 0, Value::Null);
         assert_eq!(
