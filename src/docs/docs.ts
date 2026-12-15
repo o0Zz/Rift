@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Tab } from "../tabs/Tab";
 import type { Spot } from "./editor";
 import { DocView } from "./DocView";
-import { afterClose, isProgram, placeDoc } from "./place";
+import { afterClose, placeDoc } from "./place";
 
 /** Whether `docs` may be closed: none has unsaved changes, or the user agrees to lose them. */
 export function mayDiscard(docs: { dirty: boolean; name: string }[]): boolean {
@@ -20,11 +20,12 @@ export function createDocs(o: { host(): HTMLElement; active(): Tab | undefined; 
   // shown in the file manager, never opened (a link to an .exe would run it).
   function make(tab: Tab, path: string, fromLink = false): DocView {
     const doc: DocView = new DocView(o.host(), path, {
-      // Not text (binary, too big): the default app opens it instead, unless opening it would run it.
+      // Not text (binary, too big): no document, and the focus stays where it is (the files panel: Delete, F2 work on
+      // it). A double-click there opens it in its program; from a link it is shown in the file manager.
       onNotText: () => {
-        invoke(fromLink || isProgram(path) ? "fs_reveal" : "fs_open", { path });
+        if (fromLink) invoke("fs_reveal", { path });
         const i = tab.docs.indexOf(doc);
-        if (i >= 0) close(tab, i, true);
+        if (i >= 0) close(tab, i, true, false);
       },
       onOpenFile: (p) => open(p, tab, true),
     });
@@ -57,7 +58,7 @@ export function createDocs(o: { host(): HTMLElement; active(): Tab | undefined; 
     show(tab, index);
   }
 
-  function close(tab: Tab, index: number, force = false) {
+  function close(tab: Tab, index: number, force = false, focus = true) {
     const doc = tab.docs[index];
     if (!force && !mayDiscard([doc])) return;
     const shown = tab.current === index;
@@ -67,8 +68,10 @@ export function createDocs(o: { host(): HTMLElement; active(): Tab | undefined; 
     });
     doc.dispose();
     if (shown && tab === o.active()) {
-      tab.shown.show();
-      tab.shown.focus();
+      const had = document.activeElement;
+      tab.shown.show(); // a terminal takes the focus here
+      if (focus) tab.shown.focus();
+      else if (had instanceof HTMLElement) had.focus({ preventScroll: true });
     }
   }
 

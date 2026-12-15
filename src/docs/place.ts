@@ -1,9 +1,6 @@
 import { sameFile } from "../paths";
 
 /** Images the WebView shows itself: opened in Rift, not in the default app. */
-/** Files that run when opened (and are not text): shown in the file manager, never opened on a click. */
-export const isProgram = (path: string) => /\.(exe|com|scr|pif|cpl|msi|msix|appx|lnk|url|jar|dmg|pkg|appimage|deb)$/i.test(path);
-
 export const isImage = (path: string) => /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(path);
 
 /**
