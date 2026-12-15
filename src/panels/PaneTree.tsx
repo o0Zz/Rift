@@ -120,7 +120,12 @@ function SplitView(props: Props & { split(): Split; style?: JSX.CSSProperties })
   const open = () => props.split().children.flatMap((c, i) => (isOpen(c) ? [{ id: c.id, i }] : []));
   const ids = () => open().map((o) => o.id);
   const row = () => props.split().dir === "row";
-  const weight = (id: string) => props.split().sizes[props.split().children.findIndex((c) => c.id === id)] ?? 1;
+  // Over the smallest one, so every weight is 1 or more: flex weights that add up to less than 1 (a pane
+  // closed, another left with 0.6) leave the rest of the split empty.
+  const weight = (id: string) => {
+    const { sizes, children } = props.split();
+    return (sizes[children.findIndex((c) => c.id === id)] ?? 1) / Math.min(...sizes);
+  };
 
   // Moves the boundary before child `id`: the two neighbours trade room, their total weight kept.
   function drag(e: PointerEvent, id: string) {
