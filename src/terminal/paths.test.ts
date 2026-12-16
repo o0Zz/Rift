@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileUrlPath, printedPaths, quotePath } from "./paths";
+import { fileUrlPath, printedPaths, quotePath, rowPaths, type Row } from "./paths";
 
 it("quotes paths only when the shell needs it", () => {
   expect(quotePath("C:\\Dev\\rift\\src\\App.tsx")).toBe("C:\\Dev\\rift\\src\\App.tsx");
@@ -47,5 +47,26 @@ describe("printedPaths", () => {
     expect(paths("file:///var/log/x.log", false)).toEqual(["/var/log/x.log"]);
     expect(paths("and/or 1/2 https://x.com/a/b /tmp a / b", false)).toEqual([]);
     expect(paths("C:\\x", false)).toEqual([]);
+  });
+});
+
+describe("rowPaths", () => {
+  const row = (text: string, wrapped = false): Row => ({ text, wrapped });
+  const blank = row("");
+
+  it("goes on with the next row, without its indent, when a path fills the row (Claude Code's own wrap)", () => {
+    const top = row("- C:\\Temp\\scratchpad\\ca"); // fills the 23 columns
+    const end = row("  rgo\\banner.png");
+    const link = { path: "C:\\Temp\\scratchpad\\cargo\\banner.png", start: { row: 0, col: 2 }, end: { row: 1, col: 15 } };
+    expect(rowPaths([blank, top, end], 23, true)).toEqual([link]);
+    // From the second row, the same link, starting on the row above.
+    expect(rowPaths([top, end, blank], 23, true)).toEqual([{ ...link, start: { row: -1, col: 2 }, end: { row: 0, col: 15 } }]);
+  });
+
+  it("follows a soft wrap as is, and stops at a row that does not fill the width", () => {
+    const wrapped = rowPaths([row("see /c/Dev/ri"), row("ft/a.ts", true), blank], 13, true);
+    expect(wrapped.map((p) => p.path)).toEqual(["C:\\Dev\\rift\\a.ts"]);
+    expect(rowPaths([blank, row("see C:\\a\\b.ts"), row("  next")], 40, true).map((p) => p.path)).toEqual(["C:\\a\\b.ts"]);
+    expect(rowPaths([row("C:\\up"), row("C:\\here"), row("C:\\down")], 40, true).map((p) => p.path)).toEqual(["C:\\here"]);
   });
 });

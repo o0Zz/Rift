@@ -42,6 +42,31 @@ export function printedPaths(line: string, windows = IS_WINDOWS): { path: string
   return found;
 }
 
+/** A terminal row: its text (trailing spaces trimmed) and whether it continues the row above (soft wrap). */
+export type Row = { text: string; wrapped: boolean };
+
+/**
+ * Paths on `rows[1]` (the row under the mouse), also when one goes past a row's end: a soft-wrapped row continues
+ * the one above, and so does the row after one that fills all `cols`, without its indent (agents such as Claude
+ * Code wrap long lines themselves and indent the rest). `row` -1, 0 or 1 = the row above, this one, the one below.
+ */
+export function rowPaths(rows: [Row, Row, Row], cols: number, windows = IS_WINDOWS) {
+  let text = "";
+  const at: { row: number; col: number }[] = []; // where each character of `text` is
+  rows.forEach(({ text: row, wrapped }, r) => {
+    let from = 0;
+    if (r > 0) {
+      const joined = wrapped || (rows[r - 1].text.length === cols && row.trim() !== "");
+      if (!joined) (text += "\n"), at.push({ row: r - 1, col: -1 });
+      else if (!wrapped) from = row.length - row.trimStart().length;
+    }
+    for (let c = from; c < row.length; c++) (text += row[c]), at.push({ row: r - 1, col: c });
+  });
+  return printedPaths(text, windows)
+    .map((p) => ({ path: p.path, start: at[p.start], end: at[p.end - 1] }))
+    .filter((p) => p.start.row <= 0 && p.end.row >= 0);
+}
+
 function windowsPath(text: string): string | undefined {
   if (/^[A-Za-z]:/.test(text)) return text;
   const msys = /^\/([a-zA-Z])(\/.*)$/.exec(text);

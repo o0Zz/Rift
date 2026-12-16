@@ -6,7 +6,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import "@xterm/xterm/css/xterm.css";
 import { cwdFromOsc7, cwdFromOsc9, hyperlinkAction } from "./osc";
-import { fileUrlPath, printedPaths, quotePath } from "./paths";
+import { fileUrlPath, quotePath, rowPaths, type Row } from "./paths";
 import { IS_MAC } from "../platform";
 import { isInterruptKey } from "../tabs/agent";
 
@@ -88,13 +88,17 @@ export class TermView {
     this.term.loadAddon(this.serializer);
     // Ctrl+click opens a link, like VS Code and Windows Terminal: a plain click must not open pages by accident.
     this.term.loadAddon(new WebLinksAddon((e, url) => linkKey(e) && invoke("open_url", { url })));
-    // Printed paths (`C:\x\y.ts`, `/var/x`, file://), the same way. xterm asks only for the line under the mouse.
+    // Printed paths (`C:\x\y.ts`, `/var/x`, file://), the same way. xterm asks only for the line under the mouse;
+    // the rows around it for a path wrapped onto two rows.
     this.term.registerLinkProvider({
       provideLinks: (y, done) => {
-        const line = this.term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+        const row = (i: number): Row => {
+          const line = this.term.buffer.active.getLine(i - 1);
+          return { text: line?.translateToString(true) ?? "", wrapped: !!line?.isWrapped };
+        };
         done(
-          printedPaths(line).map((p) => ({
-            range: { start: { x: p.start + 1, y }, end: { x: p.end, y } },
+          rowPaths([row(y - 1), row(y), row(y + 1)], this.term.cols).map((p) => ({
+            range: { start: { x: p.start.col + 1, y: y + p.start.row }, end: { x: p.end.col + 1, y: y + p.end.row } },
             text: p.path,
             activate: (e) => linkKey(e) && events.openPath(p.path),
           })),
