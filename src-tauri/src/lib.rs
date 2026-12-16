@@ -491,6 +491,13 @@ fn data_dir_override() -> Option<std::path::PathBuf> {
     std::env::var_os("RIFT_DATA_DIR").map(Into::into)
 }
 
+/// Whether this Rift may update itself. Not an isolated profile: a test build (0.0.0) would install the latest
+/// release when it closes, and the installer kills every running Rift, the user's too.
+#[tauri::command]
+fn updates_allowed() -> bool {
+    data_dir_override().is_none()
+}
+
 fn bench_mode() -> bool {
     std::env::var_os("RIFT_BENCH").is_some()
 }
@@ -706,10 +713,26 @@ pub fn run() {
             prompts_load,
             prompts_save,
             commands::git::commit_message,
+            updates_allowed,
             bench_dirs,
             bench_output_file,
             bench_done
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_users_own_profile_updates_itself() {
+        // SAFETY: no other test reads or writes this variable.
+        unsafe { std::env::remove_var("RIFT_DATA_DIR") };
+        assert!(updates_allowed());
+        unsafe { std::env::set_var("RIFT_DATA_DIR", "somewhere") };
+        assert!(!updates_allowed());
+        unsafe { std::env::remove_var("RIFT_DATA_DIR") };
+    }
 }

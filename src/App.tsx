@@ -621,8 +621,8 @@ function App() {
     prompts.load();
     invoke<string[] | null>("bench_dirs").then(async (dirs) => {
       if (!dirs) {
-        // Not in dev (would offer the latest release over local work) nor in the bench.
-        if (!import.meta.env.DEV) updater = startUpdates((version, restart) => setUpdate({
+        // Not in dev (would offer the latest release over local work), the bench, nor an isolated profile.
+        if (!import.meta.env.DEV && (await invoke<boolean>("updates_allowed"))) updater = startUpdates((version, restart) => setUpdate({
             version,
             // "Restart now" asks what closing the window asks.
             restart: async () => {

@@ -24,7 +24,7 @@ export function SettingsPage(props: {
   settings: Settings;
   onChange(s: Settings): void;
   onClose(): void;
-  /** Checks for an update now: the new version (downloaded, banner shown) or undefined. None in dev/bench. */
+  /** Checks for an update now: the new version (downloaded, banner shown) or undefined. None in dev/bench/isolated profiles. */
   onCheckUpdate?(): Promise<string | undefined>;
   /** The agents used here and whether each has Rift's MCP server (agent messaging); undefined = loading. */
   mcp?: { id: string; name: string; installed: boolean }[];
@@ -238,7 +238,7 @@ export function SettingsPage(props: {
                       {updateNote() ??
                         (props.onCheckUpdate
                           ? "Checked at startup and every 6 hours; new versions download in the background."
-                          : "Updates are off in development builds.")}
+                          : "Updates are off in development builds and isolated profiles.")}
                     </span>
                   </label>
                   <Show when={props.onCheckUpdate}>
