@@ -541,8 +541,8 @@ function App() {
   };
 
   function onKey(e: KeyboardEvent) {
-    // Never reload the app (it would restart every shell); in a terminal xterm takes the key first.
-    if (isReloadKey(e) && !(e.target as Element).closest?.(".xterm")) e.preventDefault();
+    // Never reload the app (it would restart every shell). A terminal still gets the key: xterm reads it anyway.
+    if (isReloadKey(e)) e.preventDefault();
     if (settingsOpen()) return; // the settings page owns the keyboard (shortcut recording, Esc)
     const action = actionFor(e, settings().keys);
     if (!action) return;

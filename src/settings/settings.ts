@@ -237,8 +237,8 @@ export function actionFor(e: KeyLike, keys: Keymap, mac = IS_MAC): Action | unde
 }
 
 /**
- * The webview's reload keys (F5, Ctrl+R, Cmd+R on macOS): they would reload the whole app and restart every
- * shell. Ctrl+R typed in a terminal is the shell's history search; xterm consumes it before the webview.
+ * The webview's reload keys (F5, Ctrl+R, Cmd+R on macOS, with Shift too): they would reload the whole app and restart every
+ * shell. Blocking them keeps Ctrl+R in a terminal (the shell's history search): xterm reads it anyway.
  */
 export function isReloadKey(e: KeyLike, mac = IS_MAC): boolean {
   const key = e.key.toLowerCase();
