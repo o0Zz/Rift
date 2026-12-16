@@ -41,7 +41,36 @@ const theme = EditorView.theme({
   },
   ".cm-cursor": { borderLeftColor: "var(--fg-strong)" },
   ".cm-searchMatch": { backgroundColor: "var(--on-bg)", outline: "1px solid var(--accent)" },
+  // The search box (Ctrl+F), drawn like Rift's own inputs and buttons instead of CodeMirror's light ones.
   ".cm-panels": { backgroundColor: "var(--side)", color: "var(--fg)" },
+  ".cm-panels-top": { borderBottom: "1px solid var(--line)" },
+  ".cm-panels-bottom": { borderTop: "1px solid var(--line)" },
+  ".cm-panel.cm-search": { padding: "6px 28px 6px 8px", fontSize: "12px" },
+  ".cm-panel.cm-search label": { fontSize: "inherit", color: "var(--fg-dim)" },
+  ".cm-panel.cm-search input[type=checkbox]": { accentColor: "var(--accent)", verticalAlign: "-2px" },
+  ".cm-textfield": {
+    padding: "3px 6px",
+    border: "1px solid var(--line-strong)",
+    borderRadius: "4px",
+    outline: "none",
+    backgroundColor: "var(--input-bg)",
+    color: "var(--fg)",
+    font: "inherit",
+  },
+  ".cm-textfield:focus": { borderColor: "var(--accent)" },
+  ".cm-button": {
+    padding: "3px 10px",
+    border: "1px solid var(--line-strong)",
+    borderRadius: "4px",
+    backgroundImage: "none",
+    backgroundColor: "var(--chip)",
+    color: "var(--fg)",
+    font: "inherit",
+  },
+  ".cm-button:hover": { backgroundColor: "var(--active)" },
+  ".cm-button:active": { backgroundImage: "none", backgroundColor: "var(--active)" },
+  ".cm-panel.cm-search [name=close]": { top: "4px", right: "6px", color: "var(--fg-muted)", fontSize: "16px" },
+  ".cm-panel.cm-search [name=close]:hover": { color: "var(--fg-strong)" },
 });
 
 /** A place in the text: 1-based line, then the UTF-16 column and length of what to select. */
