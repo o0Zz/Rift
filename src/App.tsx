@@ -78,8 +78,8 @@ function App() {
   createEffect(on(() => settings().shell, (id) => invoke("shell_set_default", { id: id || null }), { defer: true }));
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [finding, setFinding] = createSignal(false);
-  // Ctrl+Shift+F: the Search panel shows and its box takes the focus.
-  const [searchFocus, setSearchFocus] = createSignal(0);
+  // Ctrl+Shift+F: the Search panel shows and its box takes the focus; text selected then (one line) is searched.
+  const [searchAsk, setSearchAsk] = createSignal<{ text: string }>();
   // The last shell the user typed in: Find searches it (a terminal panel's shell, or the tab's own).
   let focusedShell: Shell | undefined;
   const [filter, setFilter] = createSignal<TabFilter>("all");
@@ -522,7 +522,10 @@ function App() {
     find: () => setFinding(true),
     search: () => {
       setPanes(showPanel(panes(), "search"));
-      setSearchFocus(searchFocus() + 1);
+      // xterm draws its own selection: the page's one is empty in a terminal.
+      const inTerminal = active() && document.activeElement?.closest(".xterm");
+      const text = (inTerminal ? findTarget().term.getSelection() : String(getSelection())).trim();
+      setSearchAsk({ text: text.includes("\n") ? "" : text });
     },
     renameTab: () => active() && setRenameRequest({ tab: active()! }),
     zoomIn: () => zoomFocused(1),
@@ -692,7 +695,7 @@ function App() {
       return (
         <Search
           root={panelTab()?.filesRoot}
-          focus={searchFocus()}
+          ask={searchAsk()}
           onOpen={(path, hit) => docs.open(path, undefined, false, hit)}
           onClose={() => togglePanel("search")}
         />

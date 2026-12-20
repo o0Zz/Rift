@@ -7,6 +7,8 @@ import { plural } from "../ui/plural";
 import { FileIcon } from "./Explorer";
 import { folderUnder, hitCount, segments, type Found, type Hit } from "./searchHits";
 
+let answered: object | undefined;
+
 /**
  * Search in files: the text in every file under the files panel's root (search.rs), run on Enter only. A result
  * shows its file and the whole line; a click opens the file in the tab with the match selected. Results stay
@@ -14,8 +16,8 @@ import { folderUnder, hitCount, segments, type Found, type Hit } from "./searchH
  */
 export function Search(props: {
   root: string | undefined;
-  /** Changes when Ctrl+Shift+F asks for the search box. */
-  focus: number;
+  /** Changes when Ctrl+Shift+F asks for the search box; `text` (what was selected then) is searched at once. */
+  ask: { text: string } | undefined;
   onOpen(path: string, hit: Hit): void;
   onClose(): void;
 }) {
@@ -29,7 +31,18 @@ export function Search(props: {
   let latest = 0;
 
   // Once shown (the panel may be appearing in this same update).
-  createEffect(on(() => props.focus, (n) => n && requestAnimationFrame(() => (input.focus(), input.select()))));
+  createEffect(
+    on(
+      () => props.ask,
+      (ask) => {
+        // Once each: the panel is built again when it is shown again, with the last request still there.
+        if (!ask || ask === answered) return;
+        answered = ask;
+        if (ask.text) (setText(ask.text), run());
+        requestAnimationFrame(() => (input.focus(), input.select()));
+      },
+    ),
+  );
 
   async function run() {
     const root = props.root;
