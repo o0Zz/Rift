@@ -8,6 +8,7 @@ import "@xterm/xterm/css/xterm.css";
 import { cwdFromOsc7, cwdFromOsc9, hyperlinkAction } from "./osc";
 import { fileUrlPath, quotePath, rowPaths, type Row } from "./paths";
 import { IS_MAC } from "../platform";
+import { draggingOut, ownDrop } from "../panels/dragOut";
 import { isInterruptKey } from "../tabs/agent";
 
 export type AgentSession = { harness: string; session_id: string };
@@ -151,14 +152,16 @@ export class TermView {
       },
       true,
     );
-    // Paths dragged from the files panel (one per line) are typed in at the cursor (quoted when needed); a prompt from the
-    // prompts panel is pasted as is.
+    // Paths dragged from the files panel (one per line; on Windows its drag out to other programs, `ownDrop`) are typed
+    // in at the cursor (quoted when needed); a prompt from the prompts panel is pasted as is.
     this.el.addEventListener("dragover", (e) => {
       const types = e.dataTransfer?.types ?? [];
-      if (types.includes(PATH_DRAG_TYPE) || types.includes(PROMPT_DRAG_TYPE)) e.preventDefault();
+      if (types.includes(PATH_DRAG_TYPE) || types.includes(PROMPT_DRAG_TYPE) || (draggingOut() && types.includes("Files")))
+        e.preventDefault();
     });
     this.el.addEventListener("drop", (e) => {
-      const path = e.dataTransfer?.getData(PATH_DRAG_TYPE);
+      const files = [...(e.dataTransfer?.files ?? [])].map((f) => f.name);
+      const path = ownDrop(files)?.join("\n") || e.dataTransfer?.getData(PATH_DRAG_TYPE);
       const text = path ? path.split("\n").map(quotePath).join(" ") + " " : e.dataTransfer?.getData(PROMPT_DRAG_TYPE);
       if (!text) return;
       e.preventDefault();

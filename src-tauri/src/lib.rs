@@ -4,6 +4,8 @@ mod commands {
     pub mod fs;
     pub mod git;
 }
+#[cfg(windows)]
+mod drag_out;
 mod editor;
 mod explorer_menu;
 #[cfg(windows)]
@@ -688,6 +690,7 @@ pub fn run() {
             commands::fs::fs_paste,
             commands::fs::fs_drop_file,
             commands::fs::fs_drop_dir,
+            commands::fs::fs_drag_out,
             commands::git::git_head,
             commands::git::git_status,
             commands::git::git_diff,

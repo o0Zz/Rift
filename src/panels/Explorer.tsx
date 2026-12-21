@@ -12,6 +12,8 @@ import { isUnder, joinPath as join, parentDir } from "../paths";
 import { clickHow, rowRange } from "../ui/pick";
 import { clipboardKey, FILE_MANAGER, isDeleteKey, outermost, TRASH_NAME, typeAhead, visibleRows, type Entry } from "./fileOps";
 import { droppedItems, saveDropped, type Dropped, type Writer } from "./dropIn";
+import { dragOut, draggingOut } from "./dragOut";
+import { IS_WINDOWS } from "../platform";
 
 type Pick = { path: string; parent: string };
 
@@ -213,7 +215,8 @@ export function Explorer(props: {
   /** The folder a drop lands in, lit while dragging: the folder under the mouse, a file's folder, else the root. */
   const [dropOn, setDropOn] = createSignal<string>();
   const dropTarget = (e: DragEvent) => (e.target as Element).closest<HTMLElement>("[data-drop]")?.dataset.drop ?? props.root;
-  const draggingFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+  /** Files from another program: Rift's own drag out (`draggingOut`) is not dropped back here. */
+  const draggingFiles = (e: DragEvent) => !draggingOut() && !!e.dataTransfer?.types.includes("Files");
 
   const [naming, setNaming] = createSignal<string>();
   async function makeDir(parent: string, name: string) {
@@ -403,6 +406,12 @@ export function Explorer(props: {
                     title={path}
                     draggable={renaming() !== path}
                     onDragStart={(e) => {
+                      // Windows: the shell's own drag, out to other programs and onto Rift's terminals.
+                      if (IS_WINDOWS) {
+                        e.preventDefault();
+                        const batch = outermost(batchFor(path));
+                        return dragOut(batch.length ? batch.map((p) => p.path) : [path]);
+                      }
                       const paths = batchFor(path).map((p) => p.path).join("\n") || path;
                       e.dataTransfer!.setData(PATH_DRAG_TYPE, paths);
                       e.dataTransfer!.setData("text/plain", paths);

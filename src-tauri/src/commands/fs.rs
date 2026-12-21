@@ -4,9 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[cfg(windows)]
-use crate::explorer_window;
 use crate::{clipboard, editor, err, files, search};
+#[cfg(windows)]
+use crate::{drag_out, explorer_window};
 
 #[tauri::command]
 pub async fn fs_list(dir: String) -> Result<Vec<files::Entry>, String> {
@@ -142,4 +142,28 @@ pub async fn fs_drop_file(request: tauri::ipc::Request<'_>) -> Result<String, St
 pub async fn fs_drop_dir(dir: String, name: String) -> Result<String, String> {
     let made = files::drop_dir(dir.as_ref(), &name).map_err(err)?;
     Ok(made.to_string_lossy().into_owned())
+}
+
+/// Drags files from the files panel out to other programs (File Explorer, Teams...) as copies, Windows only.
+/// Resolves once they are dropped (true) or the drag is abandoned (false).
+#[tauri::command]
+pub async fn fs_drag_out(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let hwnd = window.hwnd().map_err(err)?.0 as isize;
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        let (done, result) = tokio::sync::oneshot::channel();
+        // The shell's drag loop needs the window's thread (OLE is set up there) and blocks it until the drop.
+        window
+            .run_on_main_thread(move || {
+                let _ = done.send(drag_out::drag(hwnd, &paths).map_err(err));
+            })
+            .map_err(err)?;
+        result.await.map_err(err)?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, paths);
+        Err("Dragging files out of Rift works on Windows only".into())
+    }
 }
