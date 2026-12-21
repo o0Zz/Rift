@@ -25,6 +25,8 @@ import { PromptDialog } from "../ui/PromptDialog";
 import { Resizer } from "../ui/Resizer";
 
 type Branch = { name: string; current: boolean; remote: boolean };
+/** An open pull request of the shown branch (`git_pull_request`). */
+type PullRequest = { number: number; url: string; draft: boolean };
 type Busy = "commit" | "generate" | "push" | "pull" | "branch" | "discard";
 
 /** Last background fetch per repo, for the whole app (the panel may be closed and reopened). */
@@ -172,6 +174,25 @@ export function GitPanel(props: {
     const ok = await invoke("git_fetch", { root }).then(() => true, () => false);
     if (ok && root === props.root) props.onHeadChanged?.();
   }
+
+  /**
+   * The branch's open pull request, asked of the host's CLI (`gh` / `az`, ~0.6-3 s, in the background) when the panel
+   * shows another repo or branch, at most every 5 min each, and on ⟳. Answers kept per repo + branch (null = none).
+   */
+  const [pr, setPr] = createSignal<PullRequest>();
+  const prs = new Map<string, PullRequest | null>();
+  const prAsked = new Map<string, number>();
+  async function lookForPr(force = false) {
+    const { root, branch } = props;
+    if (!root || !branch) return setPr(undefined);
+    const key = `${root}|${branch}`;
+    setPr(prs.get(key) ?? undefined);
+    if (!fetchDue(prAsked, key, Date.now(), force)) return;
+    const found = await invoke<PullRequest | null>("git_pull_request", { root, branch }).catch(() => null);
+    prs.set(key, found);
+    if (props.root === root && props.branch === branch) setPr(found ?? undefined);
+  }
+  createEffect(on(() => [props.root, props.branch], () => lookForPr()));
 
   /** After a commit, pull, discard or branch change: this panel and the repo's tabs show the new state. */
   function headMoved() {
@@ -417,6 +438,18 @@ export function GitPanel(props: {
         closeTip="Close (Ctrl+Shift+G)"
         onClose={() => props.onClose()}
       >
+        <Show when={pr()}>
+          {(p) => (
+            <button
+              class="branch-btn pr-chip"
+              title={`${p().draft ? "Draft pull request" : "Pull request"} open for this branch: ${p().url}`}
+              onClick={() => invoke("open_url", { url: p().url })}
+            >
+              <Icon name="pr" size={14} /> #{p().number}
+              {p().draft ? " draft" : ""}
+            </button>
+          )}
+        </Show>
         <Show when={props.pinned}>
           {(dir) => (
             <button class="branch-btn git-pin" title={`Pinned to ${dir()}. Click to follow the terminal's folder again.`} onClick={() => props.onUnpin()}>
@@ -447,6 +480,7 @@ export function GitPanel(props: {
             props.onRecheck();
             reload();
             if (props.root) fetchRemote(props.root, true);
+            lookForPr(true);
           }}
         >
           <Icon name="refresh" />

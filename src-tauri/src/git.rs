@@ -645,6 +645,125 @@ pub fn fetch(root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The open pull request of a branch, as its host reports it.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct PullRequest {
+    pub number: u64,
+    pub url: String,
+    pub draft: bool,
+}
+
+#[derive(Debug, PartialEq)]
+enum Host {
+    GitHub,
+    AzureDevOps,
+}
+
+/// The host of a remote URL that Rift can ask about pull requests (https or ssh).
+fn host_of(remote: &str) -> Option<Host> {
+    let remote = remote.to_ascii_lowercase();
+    if remote.contains("github.com") {
+        Some(Host::GitHub)
+    } else if remote.contains("dev.azure.com") || remote.contains(".visualstudio.com") {
+        Some(Host::AzureDevOps)
+    } else {
+        None
+    }
+}
+
+/// Longest a host CLI may take to list pull requests (`az` starts Python, ~2 s).
+const PR_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// `branch`'s open pull request, asked of the host's CLI: `gh` (GitHub) or `az` (Azure DevOps), on `origin`, else
+/// the first remote. None when there is none, the host is another one, or the CLI is missing, logged out or failing:
+/// nothing to show, nothing to report. Never prompts.
+pub fn pull_request(root: &Path, branch: &str) -> Option<PullRequest> {
+    let remote = run(root, &["remote", "get-url", "origin"])
+        .or_else(|_| {
+            let remotes = run(root, &["remote"])?;
+            let first = stdout(&remotes)
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            run(root, &["remote", "get-url", &first])
+        })
+        .ok()?;
+    let source = format!("refs/heads/{branch}");
+    type Parse = fn(&str) -> Option<PullRequest>;
+    let (program, args, parse): (&str, Vec<&str>, Parse) = match host_of(&stdout(&remote))? {
+        Host::GitHub => (
+            "gh",
+            vec![
+                "pr",
+                "list",
+                "--head",
+                branch,
+                "--state",
+                "open",
+                "--json",
+                "number,url,isDraft",
+                "--limit",
+                "1",
+            ],
+            parse_gh,
+        ),
+        Host::AzureDevOps => (
+            "az",
+            vec![
+                "repos",
+                "pr",
+                "list",
+                "--detect",
+                "true",
+                "--source-branch",
+                &source,
+                "--status",
+                "active",
+                "--top",
+                "1",
+                "--output",
+                "json",
+            ],
+            parse_az,
+        ),
+    };
+    let mut cmd = crate::process::command(crate::process::find_program(program));
+    cmd.current_dir(root)
+        .args(&args)
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("NO_COLOR", "1");
+    let out = crate::process::output(cmd, &[], PR_TIMEOUT, program).ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// `gh pr list --json number,url,isDraft`: the first one.
+fn parse_gh(json: &str) -> Option<PullRequest> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let pr = v.get(0)?;
+    Some(PullRequest {
+        number: pr["number"].as_u64()?,
+        url: pr["url"].as_str()?.to_string(),
+        draft: pr["isDraft"].as_bool().unwrap_or(false),
+    })
+}
+
+/// `az repos pr list -o json`: the first one; its page is the repository's page + `/pullrequest/<id>`.
+fn parse_az(json: &str) -> Option<PullRequest> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let pr = v.get(0)?;
+    let number = pr["pullRequestId"].as_u64()?;
+    let repo = pr["repository"]["webUrl"].as_str()?.trim_end_matches('/');
+    Some(PullRequest {
+        number,
+        url: format!("{repo}/pullrequest/{number}"),
+        draft: pr["isDraft"].as_bool().unwrap_or(false),
+    })
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Commit {
     pub hash: String,
@@ -1721,5 +1840,96 @@ three
     fn status_fails_cleanly_outside_a_repo() {
         let dir = tempfile::tempdir().unwrap();
         assert!(status(dir.path()).is_err());
+    }
+
+    #[test]
+    fn pull_requests_are_asked_of_the_remotes_host() {
+        assert_eq!(
+            host_of("https://github.com/o0Zz/Rift.git"),
+            Some(Host::GitHub)
+        );
+        assert_eq!(host_of("git@github.com:o0Zz/Rift.git"), Some(Host::GitHub));
+        assert_eq!(
+            host_of("https://org@dev.azure.com/org/Proj/_git/repo"),
+            Some(Host::AzureDevOps)
+        );
+        assert_eq!(
+            host_of("git@ssh.dev.azure.com:v3/org/Proj/repo"),
+            Some(Host::AzureDevOps)
+        );
+        assert_eq!(
+            host_of("https://org.visualstudio.com/Proj/_git/repo"),
+            Some(Host::AzureDevOps)
+        );
+        assert_eq!(host_of("https://gitlab.com/a/b.git"), None);
+
+        let gh = r#"[{"isDraft":true,"number":42,"url":"https://github.com/o/r/pull/42"}]"#;
+        assert_eq!(
+            parse_gh(gh),
+            Some(PullRequest {
+                number: 42,
+                url: "https://github.com/o/r/pull/42".into(),
+                draft: true
+            })
+        );
+        assert_eq!(parse_gh("[]"), None);
+
+        let az = r#"[{"pullRequestId":1234,"isDraft":false,"status":"active",
+            "repository":{"name":"repo","webUrl":"https://dev.azure.com/org/Proj/_git/repo"}}]"#;
+        assert_eq!(
+            parse_az(az),
+            Some(PullRequest {
+                number: 1234,
+                url: "https://dev.azure.com/org/Proj/_git/repo/pullrequest/1234".into(),
+                draft: false
+            })
+        );
+        assert_eq!(parse_az("[]"), None);
+        assert_eq!(parse_az("not json"), None);
+    }
+
+    /// Asks GitHub for real (network, gh logged in): a scratch repo whose origin is a public repo with open pull
+    /// requests, a branch of one of them, and one that has none.
+    #[test]
+    #[ignore]
+    fn finds_a_real_open_pull_request() {
+        let list = crate::process::run(
+            "gh",
+            &[
+                "pr",
+                "list",
+                "-R",
+                "tauri-apps/tauri",
+                "--state",
+                "open",
+                "--json",
+                "number,headRefName",
+                "-L",
+                "1",
+            ],
+            Path::new("."),
+            "",
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&list).unwrap();
+        let (number, branch) = (
+            v[0]["number"].as_u64().unwrap(),
+            v[0]["headRefName"].as_str().unwrap(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        run(dir.path(), &["init", "-q"]);
+        run(
+            dir.path(),
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://github.com/tauri-apps/tauri.git",
+            ],
+        );
+        let pr = pull_request(dir.path(), branch).unwrap();
+        assert_eq!(pr.number, number);
+        assert!(pr.url.ends_with(&format!("/pull/{number}")), "{}", pr.url);
+        assert_eq!(pull_request(dir.path(), "rift-no-such-branch-0f3a"), None);
     }
 }

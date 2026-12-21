@@ -700,6 +700,7 @@ pub fn run() {
             commands::git::git_create_branch,
             commands::git::git_push,
             commands::git::git_fetch,
+            commands::git::git_pull_request,
             commands::git::git_pull,
             commands::git::git_log,
             commands::git::git_commit_files,

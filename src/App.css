@@ -1282,6 +1282,11 @@ body,
   color: var(--fg-dim);
 }
 
+.pr-chip {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
 .branch-btn:hover:not(:disabled) {
   border-color: var(--line-strong);
   background: var(--hover);

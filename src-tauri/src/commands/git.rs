@@ -83,6 +83,12 @@ pub async fn git_fetch(root: String) -> Result<(), String> {
     git::fetch(root.as_ref()).map_err(err)
 }
 
+/// The branch's open pull request (GitHub via `gh`, Azure DevOps via `az`); None when none or unknown.
+#[tauri::command]
+pub async fn git_pull_request(root: String, branch: String) -> Option<git::PullRequest> {
+    git::pull_request(root.as_ref(), &branch)
+}
+
 #[tauri::command]
 pub async fn git_pull(root: String, rebase: bool) -> Result<String, String> {
     git::pull(root.as_ref(), rebase).map_err(err)
