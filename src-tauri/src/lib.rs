@@ -686,6 +686,8 @@ pub fn run() {
             commands::fs::fs_rename,
             commands::fs::fs_copy,
             commands::fs::fs_paste,
+            commands::fs::fs_drop_file,
+            commands::fs::fs_drop_dir,
             commands::git::git_head,
             commands::git::git_status,
             commands::git::git_diff,

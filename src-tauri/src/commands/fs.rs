@@ -116,3 +116,30 @@ pub async fn fs_paste(dir: String) -> Result<Vec<String>, String> {
         .map(|p| p.to_string_lossy().into_owned())
         .collect())
 }
+
+/// Writes a file dropped on the files panel from another program: the request's body is its bytes, the `dir` and
+/// `name` headers (URI-encoded) where it goes. Returns the new file.
+#[tauri::command]
+pub async fn fs_drop_file(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("No file content".into());
+    };
+    let header = |key: &str| {
+        let value = request.headers().get(key).and_then(|v| v.to_str().ok());
+        let value = value.ok_or_else(|| format!("No {key}"))?;
+        Ok::<_, String>(
+            percent_encoding::percent_decode_str(value)
+                .decode_utf8_lossy()
+                .into_owned(),
+        )
+    };
+    let made = files::drop_file(header("dir")?.as_ref(), &header("name")?, data).map_err(err)?;
+    Ok(made.to_string_lossy().into_owned())
+}
+
+/// Creates a folder dropped on the files panel from another program (numbered if taken); its files come next.
+#[tauri::command]
+pub async fn fs_drop_dir(dir: String, name: String) -> Result<String, String> {
+    let made = files::drop_dir(dir.as_ref(), &name).map_err(err)?;
+    Ok(made.to_string_lossy().into_owned())
+}

@@ -561,6 +561,14 @@ function App() {
 
   onMount(() => {
     window.addEventListener("keydown", onKey, true);
+    // A file dropped where nothing takes it (only the files panel does) would open in place of Rift, ending every shell.
+    const refuseFiles = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", refuseFiles);
+    window.addEventListener("drop", refuseFiles);
     const win = getCurrentWindow();
     win.isFocused().then(setWindowFocused);
     const unlisten = [

@@ -11,6 +11,7 @@ import { PromptDialog } from "../ui/PromptDialog";
 import { isUnder, joinPath as join, parentDir } from "../paths";
 import { clickHow, rowRange } from "../ui/pick";
 import { clipboardKey, FILE_MANAGER, isDeleteKey, outermost, TRASH_NAME, typeAhead, visibleRows, type Entry } from "./fileOps";
+import { droppedItems, saveDropped, type Dropped, type Writer } from "./dropIn";
 
 type Pick = { path: string; parent: string };
 
@@ -196,6 +197,24 @@ export function Explorer(props: {
     if (made.length) await showIn(dir, made[0]);
   }
 
+  /** Files dropped from another program (File Explorer, Teams...): copied, as a paste. */
+  const writer: Writer = {
+    file: async (dir, file) =>
+      invoke<string>("fs_drop_file", await file.arrayBuffer(), {
+        headers: { dir: encodeURIComponent(dir), name: encodeURIComponent(file.name) },
+      }),
+    dir: (dir, name) => invoke<string>("fs_drop_dir", { dir, name }),
+  };
+  async function dropIn(items: Dropped[], dir: string) {
+    const { made, failed } = await saveDropped(items, dir, writer);
+    if (made.length) await showIn(dir, made[0]);
+    if (failed.length) alert(`Could not copy:\n${failed.join("\n")}`);
+  }
+  /** The folder a drop lands in, lit while dragging: the folder under the mouse, a file's folder, else the root. */
+  const [dropOn, setDropOn] = createSignal<string>();
+  const dropTarget = (e: DragEvent) => (e.target as Element).closest<HTMLElement>("[data-drop]")?.dataset.drop ?? props.root;
+  const draggingFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+
   const [naming, setNaming] = createSignal<string>();
   async function makeDir(parent: string, name: string) {
     setNaming(undefined);
@@ -379,7 +398,7 @@ export function Explorer(props: {
                 <>
                   <div
                     class="tree-row"
-                    classList={{ selected: pickedPaths().has(path) }}
+                    classList={{ selected: pickedPaths().has(path), "drop-target": entry.dir && dropOn() === path }}
                     style={{ "padding-left": `${p.depth * 12 + 8}px` }}
                     title={path}
                     draggable={renaming() !== path}
@@ -390,6 +409,7 @@ export function Explorer(props: {
                       e.dataTransfer!.effectAllowed = "copy";
                     }}
                     data-path={path}
+                    data-drop={entry.dir ? path : p.dir}
                     onClick={(e) => {
                       const how = clickHow(e);
                       if (how === "range") selectRange(path);
@@ -448,6 +468,7 @@ export function Explorer(props: {
       </PanelHead>
       <div
         class="panel-body"
+        classList={{ "drop-target": !!dropOn() && dropOn() === props.root }}
         ref={body}
         tabIndex={-1}
         // A click on empty space unselects, as in File Explorer: Ctrl+V then pastes into the root.
@@ -461,6 +482,21 @@ export function Explorer(props: {
           if (root && !(e.target as Element).closest(".tree-row")) menu.open(e, [openInFileManager(root), openInVsCode(root), ...folderItems(root), setGitRoot(root)]);
         }}
         onKeyDown={onKey}
+        onDragOver={(e) => {
+          const dir = draggingFiles(e) && dropTarget(e);
+          if (!dir) return;
+          e.preventDefault();
+          e.dataTransfer!.dropEffect = "copy";
+          setDropOn(dir);
+        }}
+        onDragLeave={(e) => !body.contains(e.relatedTarget as Node) && setDropOn(undefined)}
+        onDrop={(e) => {
+          const dir = draggingFiles(e) && dropTarget(e);
+          setDropOn(undefined);
+          if (!dir) return;
+          e.preventDefault();
+          dropIn(droppedItems(e.dataTransfer!), dir);
+        }}
       >
         <Show when={props.root} fallback={<div class="tree-note">No folder</div>}>
           {(root) => (

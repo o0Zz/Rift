@@ -3225,6 +3225,7 @@ dependencies = [
  "base64 0.23.1",
  "ignore",
  "image",
+ "percent-encoding",
  "portable-pty",
  "regex",
  "serde",

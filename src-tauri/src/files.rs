@@ -194,6 +194,26 @@ fn copy_dir(src: &Path, dest: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A file dropped from another program (File Explorer, Teams...): its bytes, not its path, written into `dir` as
+/// `name` (numbered if taken, never over another file). Returns the new file.
+pub fn drop_file(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::Write;
+    let path = free_name(dir, plain_name(name)?);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?
+        .write_all(data)?;
+    Ok(path)
+}
+
+/// A folder dropped from another program: created empty in `dir` (numbered if taken), its files dropped in next.
+pub fn drop_dir(dir: &Path, name: &str) -> std::io::Result<PathBuf> {
+    let path = free_name(dir, plain_name(name)?);
+    std::fs::create_dir(&path)?;
+    Ok(path)
+}
+
 /// Saves RGBA pixels as `image.png` in `dir` (numbered if taken).
 pub fn save_png(dir: &Path, width: usize, height: usize, rgba: &[u8]) -> std::io::Result<PathBuf> {
     let path = free_name(dir, "image.png");
@@ -390,5 +410,26 @@ mod tests {
         assert!(!read_text(&path).unwrap().unwrap().missing);
         // A folder cannot be read as text: still an error.
         assert!(read_text(dir.path()).is_err());
+    }
+
+    #[test]
+    fn dropped_files_and_folders_never_replace_a_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("a.txt"), "old").unwrap();
+        let a = drop_file(tmp.path(), "a.txt", b"new").unwrap();
+        assert_eq!(a, tmp.path().join("a (2).txt"));
+        assert_eq!(std::fs::read(tmp.path().join("a.txt")).unwrap(), b"old");
+        assert_eq!(std::fs::read(&a).unwrap(), b"new");
+
+        std::fs::create_dir(tmp.path().join("docs")).unwrap();
+        let d = drop_dir(tmp.path(), "docs").unwrap();
+        assert_eq!(d, tmp.path().join("docs (2)"));
+        let inner = drop_file(&d, "b.bin", &[0, 1, 2]).unwrap();
+        assert_eq!(std::fs::read(inner).unwrap(), [0, 1, 2]);
+
+        for bad in ["", ".", "..", "../x", "x/y", "x\\y"] {
+            assert!(drop_file(tmp.path(), bad, b"x").is_err(), "{bad}");
+            assert!(drop_dir(tmp.path(), bad).is_err(), "{bad}");
+        }
     }
 }

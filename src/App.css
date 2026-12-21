@@ -975,6 +975,13 @@ body,
   box-shadow: inset 2px 0 var(--accent);
 }
 
+/* Where files dragged in from another program will be copied. */
+.tree-row.drop-target,
+.panel-body.drop-target {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 /* Keys go to the files panel: its selection shows as in File Explorer. */
 .panel-body:focus .tree-row.selected {
   background: var(--selection);
