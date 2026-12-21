@@ -1,7 +1,7 @@
 //! Windows: dragging files from the files panel out to other programs (File Explorer, Teams, Outlook...). The
 //! drag is the shell's own: the data object File Explorer hands out for those files, its drag image, copy only.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::IDataObject;
@@ -50,6 +50,7 @@ pub fn drag(window: isize, paths: &[PathBuf]) -> windows::core::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use windows::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, CoInitializeEx, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL,
     };
