@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { changeOf, commitFiles, commitRange, discardQuestion, FETCH_EVERY, fetchDue, inRange, keepChecked, pickCommits } from "./gitOps";
+import { changeOf, commitFiles, commitLines, commitRange, discardQuestion, FETCH_EVERY, fetchDue, inRange, keepChecked, pickCommits } from "./gitOps";
 
 it("fetches a repo at most once per window unless forced", () => {
   const last = new Map<string, number>();
@@ -82,4 +82,12 @@ it("picks one commit, or a range with Shift (oldest to newest, both included)", 
   expect(order.filter((h) => inRange(order, ["old", "new"], h))).toEqual(["new", "mid", "old"]);
   expect(order.filter((h) => inRange(order, ["mid"], h))).toEqual(["mid"]);
   expect(order.filter((h) => inRange(order, [], h))).toEqual([]);
+});
+
+it("copies the picked commits as one line each, newest first", () => {
+  const log = ["c", "b", "a"].map((h) => ({ hash: h + "000", short: h, subject: `commit ${h}` }));
+  expect(commitLines(log, ["b000"])).toBe("b commit b");
+  // A range picked from either end.
+  expect(commitLines(log, ["a000", "c000"])).toBe("c commit c\nb commit b\na commit a");
+  expect(commitLines(log, [])).toBe("");
 });

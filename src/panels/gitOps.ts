@@ -44,6 +44,15 @@ export function inRange(order: string[], picks: string[], hash: string): boolean
   return picks.length === 2 && k >= i && k <= j;
 }
 
+/** Ctrl+C on the history: the picked commits as `git log --oneline` prints them (short hash, subject), newest first. */
+export function commitLines(log: { hash: string; short: string; subject: string }[], picks: string[]): string {
+  const order = log.map((c) => c.hash);
+  return log
+    .filter((c) => inRange(order, picks, c.hash))
+    .map((c) => `${c.short} ${c.subject}`)
+    .join("\n");
+}
+
 /** The confirm before Discard: names one file, counts several, says what can and cannot be undone. */
 export function discardQuestion(changes: Change[], trash: string): string {
   const what = changes.length === 1 ? changes[0].path : `${changes.length} files`;

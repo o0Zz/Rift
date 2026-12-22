@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   changeOf,
   commitFiles as files,
+  commitLines,
   commitRange,
   discardQuestion,
   fetchDue,
@@ -15,7 +16,7 @@ import { diffLineClass } from "./diff";
 import { CommitInfo, CommitRows, type Commit } from "./GitHistory";
 import { inRepo } from "../paths";
 import { clickHow, clickPick } from "../ui/pick";
-import { isDeleteKey, TRASH_NAME } from "./fileOps";
+import { clipboardKey, isDeleteKey, TRASH_NAME } from "./fileOps";
 import { folderName } from "../paths";
 import { Icon } from "../ui/Icon";
 import { createMenu } from "../ui/Menu";
@@ -560,7 +561,18 @@ export function GitPanel(props: {
               </div>
             )}
           </Show>
-          <div class="git-files git-log" style={sized(logHeight())}>
+          <div
+            class="git-files git-log"
+            style={sized(logHeight())}
+            tabIndex={-1}
+            onKeyDown={(e) => {
+              // Ctrl+C (Cmd) copies the picked commits, unless some text is selected (the browser copies that).
+              const log = commits();
+              if (clipboardKey(e) !== "copy" || !Array.isArray(log) || !picks().length || String(getSelection() ?? "")) return;
+              e.preventDefault();
+              navigator.clipboard.writeText(commitLines(log, picks()));
+            }}
+          >
             <Loaded value={commits()}>
               {(log) => (
                 <Show when={log().length} fallback={<div class="tree-note">No commits yet</div>}>
