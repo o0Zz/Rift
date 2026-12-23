@@ -231,6 +231,17 @@ export function Explorer(props: {
 
   /** The row being renamed: its name becomes a text box (Enter or leaving it renames, Escape cancels). */
   const [renaming, setRenaming] = createSignal<string>();
+
+  /** An empty "New file" (numbered if taken), its name then edited in place. */
+  async function newFile(dir: string) {
+    try {
+      const path = await writer.file(dir, new File([], "New file"));
+      await showIn(dir, path);
+      setRenaming(path);
+    } catch (e) {
+      alert(`Could not create a file: ${e}`);
+    }
+  }
   async function rename(path: string, parent: string, name: string) {
     setRenaming(undefined);
     if (!name || name === folderName(path)) return body.focus({ preventScroll: true });
@@ -247,6 +258,7 @@ export function Explorer(props: {
 
   const folderItems = (dir: string): MenuItem[] => [
     { label: "Paste", icon: "paste", run: () => paste(dir) },
+    { label: "New file", icon: "newFile", run: () => newFile(dir) },
     { label: "New folder…", icon: "newFolder", run: () => setNaming(dir) },
   ];
 

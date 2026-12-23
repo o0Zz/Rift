@@ -427,6 +427,15 @@ mod tests {
         let inner = drop_file(&d, "b.bin", &[0, 1, 2]).unwrap();
         assert_eq!(std::fs::read(inner).unwrap(), [0, 1, 2]);
 
+        // The files panel's "New file": empty, numbered without an extension.
+        assert_eq!(
+            drop_file(tmp.path(), "New file", b"").unwrap(),
+            tmp.path().join("New file")
+        );
+        let second = drop_file(tmp.path(), "New file", b"").unwrap();
+        assert_eq!(second, tmp.path().join("New file (2)"));
+        assert_eq!(std::fs::read(second).unwrap(), b"");
+
         for bad in ["", ".", "..", "../x", "x/y", "x\\y"] {
             assert!(drop_file(tmp.path(), bad, b"x").is_err(), "{bad}");
             assert!(drop_dir(tmp.path(), bad).is_err(), "{bad}");
