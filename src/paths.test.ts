@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderName, inRepo, isUnder, parentDir, repoPath, sameFile } from "./paths";
+import { folderName, inRepo, isUnder, parentDir, repoPath, sameDir, sameFile } from "./paths";
 
 it("names a folder by its last part, a drive root by its letter", () => {
   expect(folderName("C:\\dev\\rift\\")).toBe("rift");
@@ -19,6 +19,12 @@ it("ignores case where the file system does (Windows, macOS), not on Linux", () 
   expect(isUnder("c:\\repo\\SRC\\a.ts", "C:\\Repo\\src", true)).toBe(true);
   expect(isUnder("/home/me/Docs/a.md", "/home/me/docs", false)).toBe(false);
   expect(isUnder("/home/me/docs/a.md", "/home/me/docs", false)).toBe(true);
+});
+
+it("knows the same folder written another way", () => {
+  expect(sameDir("C:\\Dev\\rift\\", "c:/dev/Rift", true)).toBe(true);
+  expect(sameDir("C:\\Dev\\rift", "C:\\Dev\\rift\\src", true)).toBe(false);
+  expect(sameDir("/home/me/Docs", "/home/me/docs", false)).toBe(false);
 });
 
 it("names a file as git does in its repo", () => {

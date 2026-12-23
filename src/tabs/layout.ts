@@ -1,7 +1,7 @@
 // Pure tab-sidebar logic (order, moves, agent status). No DOM, no Solid: unit-tested in layout.test.ts.
 
 import { needsAttention, type Status } from "./agent";
-import { folderName } from "../paths";
+import { folderName, sameDir } from "../paths";
 
 /** `color`: the dot and name; `background`: tints the group's block (and wins over its tabs' own colors). */
 export type Group = { id: string; name: string; color?: string; background?: string; collapsed: boolean };
@@ -118,7 +118,13 @@ export function displayTitle(t: { name?: string; title: string; cwd?: string; st
   return t.cwd ? folderName(t.cwd) : title || "shell";
 }
 
-export type TabFilter = "all" | "attention" | "working";
+/** A tab already in `dir` ("Open in Rift" offers it): the active one if it is there, else the first in `order`. */
+export function tabIn<T extends { cwd?: string }>(order: T[], active: T | undefined, dir: string): T | undefined {
+  const here = (t: T) => !!t.cwd && sameDir(t.cwd, dir);
+  return active && here(active) ? active : order.find(here);
+}
+
+export type TabFilter ="all" | "attention" | "working";
 
 export function matchesFilter(t: { status?: Status; unread: boolean }, filter: TabFilter): boolean {
   if (filter === "attention") return needsAttention(t);

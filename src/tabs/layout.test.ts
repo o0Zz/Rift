@@ -8,6 +8,7 @@ import {
   nextNeedingAttention,
   ownRowColor,
   sidebarItems,
+  tabIn,
   visualOrder,
   type Group,
 } from "./layout";
@@ -109,6 +110,23 @@ describe("displayTitle", () => {
     const pwsh = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
     expect(displayTitle({ title: pwsh, cwd: "C:\\repo", status: "working" })).toBe("repo");
     expect(displayTitle({ title: pwsh })).toBe("shell");
+  });
+});
+
+describe("tabIn", () => {
+  const a = { cwd: "C:\\Dev\\rift" };
+  const b = { cwd: "C:\\Dev\\other" };
+  const c = { cwd: "C:/Dev/rift/" };
+  const fresh: { cwd?: string } = {};
+
+  it("finds a tab already in the folder, the active one first", () => {
+    expect(tabIn([fresh, b, a, c], b, "C:\\Dev\\rift")).toBe(a);
+    expect(tabIn([fresh, b, a, c], c, "C:\\Dev\\rift")).toBe(c);
+  });
+
+  it("finds none when no tab is there, not one in a subfolder", () => {
+    expect(tabIn([fresh, b], b, "C:\\Dev\\rift")).toBeUndefined();
+    expect(tabIn([a], a, "C:\\Dev\\rift\\src")).toBeUndefined();
   });
 });
 

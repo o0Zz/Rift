@@ -160,7 +160,7 @@ Frontend ↔ backend: Tauri commands, the PTY `Channel`, events (`pty-exit`, `ag
 
 ## Windows specifics
 - Explorer menu (Settings → Windows): HKCU registry entries only (Windows 11: under "Show more options"; the top level needs MSIX). Tests use `HKCU\Software\RiftTest-*`.
-- Single instance (off in bench mode): a second `rift.exe <dir>` forwards to the running Rift (`open-dir` → new tab). `dir_arg` fixes Explorer's drive-root quoting (`"C:\"` → `C:"`).
+- Single instance (off in bench mode): a second `rift.exe <dir>` forwards to the running Rift (`open-dir` → new tab). A tab already in that folder (`tabIn`: the active one first; also at launch, among restored tabs) is shown and a dialog asks: use it or open a new tab (`ChoiceDialog`; Escape = neither). `dir_arg` fixes Explorer's drive-root quoting (`"C:\"` → `C:"`).
 
 ## Releases and CI
 - Repo https://github.com/o0Zz/Rift (public). CI: `lint` on Linux (fmt, clippy, tsc, vitest) + `test` on windows/ubuntu/macos, then on master `installers` per OS. Rust compilation is the time (~150 s cold): never a second full compile per OS. The bench stays local (needs a visible window). Clippy runs on Linux only: check `#[cfg(windows)]` code by hand.

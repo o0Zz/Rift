@@ -43,13 +43,18 @@ export function parentDir(dir: string): string | undefined {
  * ignore case: `C:\Repo\src` holds `c:\repo\SRC\a.ts`.
  */
 export function isUnder(path: string, target: string, ignoreCase = IS_WINDOWS || IS_MAC): boolean {
-  const norm = (p: string) => {
-    const s = p.replace(/\\/g, "/").replace(/\/+$/, "");
-    return ignoreCase ? s.toLowerCase() : s;
-  };
-  const p = norm(path);
-  const t = norm(target);
+  const p = normDir(path, ignoreCase);
+  const t = normDir(target, ignoreCase);
   return p === t || p.startsWith(t + "/");
+}
+
+/** The same folder, whatever the separators, a trailing one or (Windows, macOS) the case. */
+export const sameDir = (a: string, b: string, ignoreCase = IS_WINDOWS || IS_MAC) =>
+  normDir(a, ignoreCase) === normDir(b, ignoreCase);
+
+function normDir(path: string, ignoreCase: boolean) {
+  const s = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return ignoreCase ? s.toLowerCase() : s;
 }
 
 /** Joins with the folder's own separator: `\\` for Windows paths, `/` otherwise. */

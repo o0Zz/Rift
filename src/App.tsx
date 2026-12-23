@@ -13,7 +13,7 @@ import { createZoom } from "./settings/zoom";
 import { SettingsPage } from "./settings/SettingsPage";
 import { startUpdates, type Updater } from "./update";
 import { IS_WINDOWS } from "./platform";
-import { displayTitle, nextNeedingAttention, visualOrder, type TabFilter } from "./tabs/layout";
+import { displayTitle, nextNeedingAttention, tabIn, visualOrder, type TabFilter } from "./tabs/layout";
 import { INTERRUPT_CHECK_MS, needsAttention, shouldNotify, statusAfterInterrupt, type Status } from "./tabs/agent";
 import { createGroups } from "./tabs/groups";
 import { createOpeners } from "./tabs/openers";
@@ -40,6 +40,7 @@ import { createConsoles } from "./panels/Consoles";
 import { DEFAULT_PANES, index, isGroup, isShown, isTerminal, mergePanes, show as showPanel, toggle, type Pane, type PanelId } from "./panels/panes";
 import { FindBar } from "./ui/FindBar";
 import { plural } from "./ui/plural";
+import { ChoiceDialog } from "./ui/ChoiceDialog";
 import { PromptDialog } from "./ui/PromptDialog";
 import "./App.css";
 
@@ -322,6 +323,15 @@ function App() {
       .then(() => tab);
   }
 
+  // "Open in Rift" on a folder a tab is already in: that tab is shown and the user picks it or a new one.
+  const [openAsk, setOpenAsk] = createSignal<{ dir: string; tab: Tab }>();
+  function openHere(dir: string) {
+    const there = tabIn(visualOrder(tabs(), groups()), active(), dir);
+    if (!there) return void newTab(undefined, { cwd: dir, alone: true });
+    activate(there);
+    setOpenAsk({ dir, tab: there });
+  }
+
   async function restore() {
     const saved = await invoke<Restored>("session_restore");
     setGroups(saved.layout?.groups ?? []);
@@ -337,7 +347,7 @@ function App() {
     else invoke("scrollback_prune", { keep: tabs().map((t) => t.snap) });
     // Launched from Explorer's "Open in Rift": that folder opens as a new tab, after the restored ones.
     const dir = await invoke<string | null>("startup_dir");
-    if (dir) newTab(undefined, { cwd: dir, alone: true });
+    if (dir) openHere(dir);
   }
 
   function closeTab(tab: Tab, force = false) {
@@ -596,7 +606,7 @@ function App() {
         if (u.fiveHour || u.sevenDay) setLimits({ fiveHour: u.fiveHour ?? undefined, sevenDay: u.sevenDay ?? undefined });
       }),
       // Another `rift.exe <dir>` was launched (Explorer menu): single-instance forwards the folder here.
-      listen<string>("open-dir", (e) => newTab(undefined, { cwd: e.payload, alone: true })),
+      listen<string>("open-dir", (e) => openHere(e.payload)),
     ];
     // Closing while agents work or wait would kill them: ask first. Then install a downloaded update.
     const mayClose = () => {
@@ -888,6 +898,19 @@ function App() {
             confirm="Create"
             onSubmit={(branch) => openers.newWorktree(from().tab, from().agent, branch)}
             onCancel={() => (openers.setWorktreeFrom(undefined), active()?.shown.focus())}
+          />
+        )}
+      </Show>
+      <Show when={openAsk()}>
+        {(ask) => (
+          <ChoiceDialog
+            title="You already have a tab open here"
+            hint={`"${displayTitle(ask().tab)}" is in ${ask().tab.cwd}. Use this tab or open a new one?`}
+            choices={[
+              { label: "Use this tab", primary: true, onClick: () => (openAsk()?.tab.shown.focus(), setOpenAsk(undefined)) },
+              { label: "Open a new tab", onClick: () => (newTab(undefined, { cwd: ask().dir, alone: true }), setOpenAsk(undefined)) },
+            ]}
+            onCancel={() => (setOpenAsk(undefined), active()?.shown.focus())}
           />
         )}
       </Show>
