@@ -442,6 +442,17 @@ function App() {
     worktree: (from, branch) => openers.addWorktree(from.root, branch),
   });
 
+  // Folders an agent finished in while the files panel showed another one: its kept listing is re-read when it
+  // shows them again.
+  const staleFiles = new Set<string>();
+  createEffect(
+    on(
+      () => shown("explorer") && panelTab()?.filesRoot,
+      (root) => root && staleFiles.delete(root) && setFilesRefresh(filesRefresh() + 1),
+      { defer: true },
+    ),
+  );
+
   function onAgentStatus({ pty, harness, status, message }: AgentStatus) {
     const hit = shellOf(pty);
     if (!hit) return;
@@ -458,8 +469,10 @@ function App() {
     // Finished in the repo the git panel shows (any tab): it reloads now to show the agent's changes.
     git.agentMoved(tab.root, shell.status === "done");
     // Same for the files panel when it shows the agent's folder: it may have created or deleted files.
-    if (shell.status === "done" && tab.filesRoot && tab.filesRoot === panelTab()?.filesRoot && shown("explorer"))
-      setFilesRefresh(filesRefresh() + 1);
+    if (shell.status === "done" && tab.filesRoot) {
+      if (tab.filesRoot === panelTab()?.filesRoot && shown("explorer")) setFilesRefresh(filesRefresh() + 1);
+      else staleFiles.add(tab.filesRoot);
+    }
     // A terminal panel's shell is in front only while its panel is shown.
     const visible = active() === tab && windowFocused() && (shell.place === "main" || shown(shell.place));
     if (visible) fadeDoneWhenSeen(tab);
