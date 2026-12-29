@@ -139,7 +139,7 @@ export function GitPanel(props: {
     setRows(keep ? now.filter((c) => rowPaths().has(c.path)) : []);
     if (!keep || view() !== "changes") return;
     const still = now.find((c) => c.path === open?.path);
-    if (still) show(still);
+    if (still) show(still, true);
     else clearDiff();
   }
 
@@ -202,7 +202,7 @@ export function GitPanel(props: {
   }
 
   /** The diff of a changed file, or of a file of the picked commit(s). */
-  async function show(change: Change) {
+  async function show(change: Change, fresh = false) {
     const id = ++diffRequest;
     setSelected(change);
     setDiff(undefined);
@@ -211,7 +211,11 @@ export function GitPanel(props: {
       ? invoke<string>("git_commit_diff", { root: props.root, from: r.from, to: r.to, path: change.path })
       : invoke<string>("git_diff", { root: props.root, path: change.path, untracked: change.status === "?" })
     ).catch((e) => String(e));
-    if (id === diffRequest) setDiff(text);
+    if (id !== diffRequest) return;
+    setDiff(text);
+    // A listed change without a diff: the list is old (an agent committed mid-turn, nothing reloads then).
+    // Read it again, once: the file leaves the list, or stays with its empty diff (line endings only).
+    if (!text && !fresh && view() === "changes") reload(true);
   }
 
   async function pick(hash: string, shift: boolean) {
