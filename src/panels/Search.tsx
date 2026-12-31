@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { folderName } from "../paths";
 import { PanelHead } from "../ui/Panel";
@@ -8,7 +8,7 @@ import { FileIcon } from "./Explorer";
 import { folderUnder, hitCount, segments, type Found, type Hit } from "./searchHits";
 
 /**
- * Search in files: the text in every file under the files panel's root (search.rs), run on Enter only. A result
+ * Search in files: the text in every file under the files panel's root (search.rs), run on Enter or once the typing stops. A result
  * shows its file and the whole line; a click opens the file in the tab with the match selected. Results stay
  * (with the folder they came from) until the next search: a tab switch never searches.
  */
@@ -29,6 +29,8 @@ export function Search(props: {
   const [busy, setBusy] = createSignal(false);
   const [folded, setFolded] = createSignal(new Set<string>());
   let latest = 0;
+  let typing: number | undefined;
+  onCleanup(() => clearTimeout(typing));
 
   // Once shown (the panel may be appearing in this same update).
   createEffect(
@@ -44,6 +46,7 @@ export function Search(props: {
   );
 
   async function run() {
+    clearTimeout(typing);
     const root = props.root;
     const query = text();
     if (!root || !query) return;
@@ -83,12 +86,17 @@ export function Search(props: {
           data-autofocus
           spellcheck={false}
           placeholder={props.root ? `Search in ${folderName(props.root)}` : "No folder"}
-          title={props.root ? `Enter: search every file in ${props.root}, except what git ignores` : undefined}
+          title={props.root ? `Searches every file in ${props.root}, except what git ignores` : undefined}
           value={text()}
-          onInput={(e) => setText(e.currentTarget.value)}
+          onInput={(e) => {
+            setText(e.currentTarget.value);
+            clearTimeout(typing);
+            // One letter matches about every line: Enter still searches it.
+            if (text().length > 1) typing = setTimeout(run, 400);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") run();
-            if (e.key === "Escape") (latest++, setBusy(false), setText(""), setFound(undefined)); // a running search too
+            if (e.key === "Escape") (clearTimeout(typing), latest++, setBusy(false), setText(""), setFound(undefined)); // a running search too
           }}
         />
         <button class="icon-btn search-opt" classList={{ on: matchCase() }} title="Match case" onClick={option(matchCase, setMatchCase)}>
