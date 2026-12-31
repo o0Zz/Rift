@@ -37,7 +37,7 @@ import { createPromptStore } from "./panels/promptStore";
 import { Resizer } from "./ui/Resizer";
 import { Panes, paneBeside } from "./panels/PaneTree";
 import { createConsoles } from "./panels/Consoles";
-import { DEFAULT_PANES, index, isGroup, isShown, isTerminal, mergePanes, show as showPanel, toggle, type Pane, type PanelId } from "./panels/panes";
+import { DEFAULT_PANES, index, isGroup, isShown, isTerminal, MAIN, mergePanes, show as showPanel, toggle, type Pane, type PanelId } from "./panels/panes";
 import { FindBar } from "./ui/FindBar";
 import { plural } from "./ui/plural";
 import { ChoiceDialog } from "./ui/ChoiceDialog";
@@ -127,8 +127,23 @@ function App() {
   }
 
   // Panels in one tree of splits, the same for every tab; the tab's own terminal is one of its leaves ("main").
-  const [panes, setPanes] = createSignal<Pane>(DEFAULT_PANES);
-  const shown = (id: PanelId) => isShown(panes(), id);
+  const [panes, setLayout] = createSignal<Pane>(DEFAULT_PANES);
+  // Full screen (F11): the tab's terminal and documents alone in the window, itself full screen. Not a layout:
+  // nothing of it is saved, and any change to the layout (a panel asked for) leaves it.
+  const [fullScreen, setFullScreen] = createSignal(false);
+  const setPanes = (next: Pane) => batch(() => (setFullScreen(false), setLayout(next)));
+  const seen = (): Pane => (fullScreen() ? { id: MAIN, panels: ["main"], shown: "main" } : panes());
+  const shown = (id: PanelId) => isShown(seen(), id);
+  createEffect(
+    on(
+      fullScreen,
+      (full) => {
+        getCurrentWindow().setFullscreen(full);
+        active()?.shown.focus(); // its pane was built again around it
+      },
+      { defer: true },
+    ),
+  );
   const [tabsWidth, setTabsWidth] = createSignal(240);
   // Prompts prepared in advance, for the repo (else the folder) the panels show.
   const prompts = createPromptStore(() => panelTab()?.root ?? panelTab()?.cwd);
@@ -552,6 +567,7 @@ function App() {
     zoomIn: () => zoomFocused(1),
     zoomOut: () => zoomFocused(-1),
     zoomReset: () => zoomFocused(0),
+    fullScreen: () => setFullScreen(!fullScreen()),
     refreshPanels: () => {
       const tab = panelTab();
       if (tab?.cwd) readHead(tab);
@@ -867,7 +883,7 @@ function App() {
   ) as HTMLElement;
 
   return (
-    <div class="app">
+    <div class="app" classList={{ "full-screen": fullScreen() }}>
       <div class="sidebar-col" style={{ width: `${tabsWidth()}px` }}>
         <Sidebar
           tabs={tabs()}
@@ -947,7 +963,7 @@ function App() {
           onMessaging={setMessaging}
         />
       </Show>
-      <Panes root={panes()} onChange={setPanes} name={panelName} render={renderPanel} onDragging={onDragging} ref={(el) => (panesEl = el)} />
+      <Panes root={seen()} onChange={setPanes} name={panelName} render={renderPanel} onDragging={onDragging} ref={(el) => (panesEl = el)} />
     </div>
   );
 }

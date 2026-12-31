@@ -172,6 +172,10 @@ body,
 /* Sidebar */
 
 /* The tab list's column: the sidebar and its width handle. */
+.app.full-screen .sidebar-col {
+  display: none;
+}
+
 .sidebar-col {
   position: relative;
   display: flex;

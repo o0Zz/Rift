@@ -27,6 +27,7 @@ export const ACTIONS = {
   zoomReset: "Reset zoom",
   renameTab: "Rename tab",
   refreshPanels: "Refresh files and git panels",
+  fullScreen: "Terminal alone, full screen",
   settings: "Open settings",
 } as const;
 
@@ -99,6 +100,7 @@ export function defaultKeys(mac: boolean): Keymap {
       zoomReset: ["Cmd+0"],
       renameTab: ["F2"],
       refreshPanels: ["F5"],
+      fullScreen: ["Cmd+Ctrl+F"],
       settings: ["Cmd+,"],
     };
   }
@@ -125,6 +127,7 @@ export function defaultKeys(mac: boolean): Keymap {
     zoomReset: ["Ctrl+0"],
     renameTab: ["F2"], // note: PowerShell 7 uses F2 to switch its prediction view; rebindable
     refreshPanels: ["F5"],
+    fullScreen: ["F11", "Alt+Enter"], // as in Windows Terminal; Shift+Enter is the new line in an agent
     settings: ["Ctrl+,"],
   };
 }
