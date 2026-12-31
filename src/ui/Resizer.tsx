@@ -2,7 +2,7 @@ import { resized } from "./resize";
 
 /**
  * Drag handle on a box's edge: `right` sets the width of the box it sits in (the tab list), `bottom` goes right
- * after its box (in the flow) and sets its height; without a `size` yet it starts from the box's rendered height.
+ * after its box (in the flow) and sets its height, starting from the box's rendered height.
  */
 export function Resizer(props: {
   edge: "right" | "bottom";
@@ -19,7 +19,8 @@ export function Resizer(props: {
     const vertical = props.edge === "bottom";
     const at = (ev: PointerEvent) => (vertical ? ev.clientY : ev.clientX);
     const from = at(e);
-    const start = props.size ?? (el.previousElementSibling as HTMLElement).offsetHeight;
+    // A box's height on screen, not the one asked for: it may have shrunk to fit its panel.
+    const start = vertical ? (el.previousElementSibling as HTMLElement).offsetHeight : props.size!;
     props.onDragging?.(true);
     const move = (ev: PointerEvent) => props.onResize(resized(start, at(ev) - from, props.min, props.max));
     const up = () => {

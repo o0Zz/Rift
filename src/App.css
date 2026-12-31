@@ -1141,8 +1141,12 @@ body,
   color: var(--fg-strong);
 }
 
+/* The lists above the diff shrink when they do not all fit (one made tall by its handle, then a smaller
+   window or the history's three lists): fixed, they pushed the diff out of the panel. */
 .git-files {
-  flex: none;
+  flex: 0 1 auto;
+  box-sizing: border-box; /* the handle sets the height it reads (offsetHeight) */
+  min-height: 40px;
   max-height: 35%;
   overflow: auto;
   padding: 4px 0;
@@ -1331,7 +1335,9 @@ body,
 
 /* The picked commit: author, date and its whole message (scrolls when long). */
 .git-commit-info {
-  flex: none;
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  min-height: 2em;
   /* Selectable: copy a hash, the author or the message. */
   user-select: text;
   /* The author line and the subject; a longer message scrolls, or drag the handle under it. */
@@ -1434,7 +1440,7 @@ body,
 
 .diff {
   flex: 1;
-  min-height: 60px;
+  min-height: max(60px, 25%);
   overflow: auto;
   padding: 4px 0;
   font-family: "Cascadia Mono", Consolas, monospace;
