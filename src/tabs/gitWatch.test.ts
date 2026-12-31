@@ -8,19 +8,19 @@ afterEach(() => vi.useRealTimers());
 
 const watch = (shows = "C:/repo") => createGitWatch({ panelShows: (root) => root === shows });
 
-it("reloads the panel once per burst of prompts in its repo", () => {
+it("reloads the panel once per burst of commands or agent tools in its repo", () => {
   const git = watch();
-  git.promptCameBack("C:/repo");
-  git.promptCameBack("C:/repo");
+  git.ran("C:/repo");
+  git.ran("C:/repo");
   vi.advanceTimersByTime(299);
   expect(git.refresh()).toBe(0);
   vi.advanceTimersByTime(1);
   expect(git.refresh()).toBe(1);
 });
 
-it("does not reload for a prompt in another repo, but remembers it changed", () => {
+it("does not reload for something run in another repo, but remembers it changed", () => {
   const git = watch();
-  git.promptCameBack("C:/other");
+  git.ran("C:/other");
   vi.advanceTimersByTime(300);
   expect(git.refresh()).toBe(0);
   // The panels move to that repo's tab: another repo loads anyway (not a reload in place).
@@ -32,7 +32,7 @@ it("on a switch back to the same repo, reloads only if something changed it", ()
   const git = watch();
   git.panelTabChanged("C:/repo", true);
   expect(git.refresh()).toBe(0);
-  git.agentMoved("C:/repo", false); // working: marks the repo, no reload yet
+  git.ran("C:/repo"); // marks the repo, no reload before the burst ends
   expect(git.refresh()).toBe(0);
   git.panelTabChanged("C:/repo", true);
   expect(git.refresh()).toBe(1);
@@ -40,11 +40,14 @@ it("on a switch back to the same repo, reloads only if something changed it", ()
   expect(git.refresh()).toBe(1);
 });
 
-it("reloads at once when an agent finishes in the shown repo", () => {
+it("keeps the bursts of two repos apart", () => {
   const git = watch();
-  git.agentMoved("C:/repo", true);
+  git.ran("C:/repo");
+  vi.advanceTimersByTime(200);
+  git.ran("C:/other"); // must not put off, or drop, the shown repo's reload
+  vi.advanceTimersByTime(100);
   expect(git.refresh()).toBe(1);
-  git.agentMoved("C:/other", true);
+  vi.advanceTimersByTime(300);
   expect(git.refresh()).toBe(1);
 });
 

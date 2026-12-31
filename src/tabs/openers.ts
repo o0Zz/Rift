@@ -45,11 +45,7 @@ export function createOpeners(o: {
       ? "Type a repository URL, and the folder to clone into if the URL does not name one."
       : await invoke<string | null>("git_clone_check", { url: plan.url, name: plan.name });
     if (problem || !plan) return alert(problem);
-    try {
-      await invoke("fs_list", { dir: plan.parent });
-    } catch {
-      return alert(`${plan.parent} does not exist.`);
-    }
+    if (!(await invoke<boolean>("fs_is_dir", { path: plan.parent }))) return alert(`${plan.parent} does not exist.`);
     setCloning(false);
     o.newTab({ cwd: plan.parent, clone: { url: plan.url, name: plan.name } });
   }

@@ -142,8 +142,8 @@ export function Explorer(props: {
   }
   createEffect(on(() => props.refresh, refresh, { defer: true }));
 
-  /** The selection when `path` is in it, else just that row (a right-click or drag outside the selection). */
-  const batchFor = (path: string): Pick[] => (pickedPaths().has(path) ? picked() : picked().filter((p) => p.path === path));
+  /** What a drag of the row at `path` carries: the selection when it is in it, else just that row; a folder's picked contents dropped. */
+  const dragged = (path: string) => outermost<{ path: string }>(pickedPaths().has(path) ? picked() : [{ path }]).map((p) => p.path);
 
   async function remove(items: Pick[]) {
     const top = outermost(items);
@@ -421,10 +421,9 @@ export function Explorer(props: {
                       // Windows: the shell's own drag, out to other programs and onto Rift's terminals.
                       if (IS_WINDOWS) {
                         e.preventDefault();
-                        const batch = outermost(batchFor(path));
-                        return dragOut(batch.length ? batch.map((p) => p.path) : [path]);
+                        return dragOut(dragged(path));
                       }
-                      const paths = batchFor(path).map((p) => p.path).join("\n") || path;
+                      const paths = dragged(path).join("\n");
                       e.dataTransfer!.setData(PATH_DRAG_TYPE, paths);
                       e.dataTransfer!.setData("text/plain", paths);
                       e.dataTransfer!.effectAllowed = "copy";

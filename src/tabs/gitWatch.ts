@@ -7,8 +7,8 @@ import type { GitStats, Tab } from "./Tab";
  * a tab switch, a timer or a watcher. `panelShows(root)`: the git panel is open on that repo.
  */
 export function createGitWatch(o: { panelShows(root: string): boolean }) {
-  // Repos where files may have changed since the git panel loaded them: a prompt came back or an agent
-  // moved. Switching tabs reloads the panel only for those, so a switch where nothing happened costs nothing.
+  // Repos where files may have changed since the git panel loaded them: something ran there (`ran`).
+  // Switching tabs reloads the panel only for those, so a switch where nothing happened costs nothing.
   const changed = new Set<string>();
   const [refresh, setRefresh] = createSignal(0); // bumped to reload the git panel in place
   const reload = () => setRefresh(refresh() + 1);
@@ -26,15 +26,19 @@ export function createGitWatch(o: { panelShows(root: string): boolean }) {
     }, 1500);
   }
 
-  // A command finished in a terminal of the repo (`git pull`, a build, an edit): reload the panel in place.
-  // Once per burst of prompts, and only while the panel is open on that repo.
-  let promptTimer = 0;
-  function promptCameBack(root: string) {
+  // Something ran in the repo: a command finished in a terminal (`git pull`, a build), an agent used a tool
+  // (it may have committed) or finished. The panel reloads in place, once per burst and per repo, and only
+  // while it is open on that repo.
+  const bursts = new Map<string, number>();
+  function ran(root: string | undefined) {
+    if (!root) return;
     changed.add(root);
-    clearTimeout(promptTimer);
-    promptTimer = setTimeout(() => {
+    clearTimeout(bursts.get(root));
+    const end = setTimeout(() => {
+      bursts.delete(root);
       if (o.panelShows(root) && changed.delete(root)) reload();
     }, 300);
+    bursts.set(root, end);
   }
 
   return {
@@ -42,16 +46,7 @@ export function createGitWatch(o: { panelShows(root: string): boolean }) {
     refresh,
     reload,
     stats,
-    promptCameBack,
-    /** An agent's status changed in `root`; finished there while the panel shows it: reload now. */
-    agentMoved(root: string | undefined, done: boolean) {
-      if (!root) return;
-      changed.add(root);
-      if (done && o.panelShows(root)) {
-        changed.delete(root);
-        reload();
-      }
-    },
+    ran,
     /** The panels now show a tab of `root`: another repo loads anyway, the same one only if it changed. */
     panelTabChanged(root: string | undefined, sameRepo: boolean) {
       if (root && changed.delete(root) && sameRepo && o.panelShows(root)) reload();

@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, For, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { batch, createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
@@ -110,13 +110,12 @@ function App() {
   createEffect(
     on(
       [theme, () => settings().fontSize, () => settings().fontFamily],
-      () =>
-        untrack(() => {
-          const l = look();
-          for (const t of tabs()) t.view.setLook(l);
-          for (const v of consoles.views()) v.setLook(l);
-          refitAll();
-        }),
+      () => {
+        const l = look();
+        for (const t of tabs()) t.view.setLook(l);
+        for (const v of consoles.views()) v.setLook(l);
+        refitAll();
+      },
       { defer: true },
     ),
   );
@@ -207,7 +206,7 @@ function App() {
     if (shell === tab.main && shell.cwd !== cwd) tab.filesDir = undefined; // the files panel follows it again
     shell.cwd = cwd;
     readHead(tab, shell === tab.main ? undefined : cwd).then((head) => {
-      if (head) git.promptCameBack(head.root);
+      git.ran(head?.root);
       git.stats(tab);
     });
   }
@@ -304,7 +303,6 @@ function App() {
       if (shown) tab.view.resizeTo(shown.cols, shown.rows);
       setTabs(list);
     } else {
-      active()?.shown.hide();
       setTabs(list);
       activate(tab);
     }
@@ -466,8 +464,8 @@ function App() {
     git.stats(tab); // an agent at work changes files
     // It may have run `git init` or switched branches: no prompt came back to show it.
     if (shell.status === "done" && tab.cwd) readHead(tab);
-    // Finished in the repo the git panel shows (any tab): it reloads now to show the agent's changes.
-    git.agentMoved(tab.root, shell.status === "done");
+    // In the repo the git panel shows (any tab): it reloads to show the agent's changes, a commit included.
+    git.ran(tab.root);
     // Same for the files panel when it shows the agent's folder: it may have created or deleted files.
     if (shell.status === "done" && tab.filesRoot) {
       if (tab.filesRoot === panelTab()?.filesRoot && shown("explorer")) setFilesRefresh(filesRefresh() + 1);
@@ -727,6 +725,7 @@ function App() {
         <Search
           root={panelTab()?.filesRoot}
           ask={searchAsk()}
+          onAsked={() => setSearchAsk(undefined)}
           onOpen={(path, hit) => docs.open(path, undefined, false, hit)}
           onClose={() => togglePanel("search")}
         />
@@ -777,6 +776,7 @@ function App() {
           refresh={git.refresh()}
           onRecheck={() => panelTab()?.cwd && readHead(panelTab()!)}
           showHistory={historyAsk()}
+          onHistoryShown={() => setHistoryAsk(undefined)}
           onClose={() => togglePanel("git")}
           onOpenFile={(path) => docs.open(path)}
           onHeadChanged={() => {
@@ -941,7 +941,7 @@ function App() {
         <SettingsPage
           settings={settings()}
           onChange={changeSettings}
-          onClose={() => (setSettingsOpen(false), active()?.shown.show())}
+          onClose={() => (setSettingsOpen(false), active()?.shown.focus())}
           onCheckUpdate={updater && updater.checkNow}
           mcp={mcp()}
           onMessaging={setMessaging}

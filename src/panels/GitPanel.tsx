@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import { Portal } from "solid-js/web";
 import { invoke } from "@tauri-apps/api/core";
 import {
   changeOf,
@@ -31,8 +32,11 @@ type Branch = { name: string; current: boolean; remote: boolean };
 type PullRequest = { number: number; url: string; draft: boolean };
 type Busy = "commit" | "generate" | "push" | "pull" | "branch" | "discard";
 
-/** Last background fetch per repo, for the whole app (the panel may be closed and reopened). */
+/** Last background fetch per repo, for the whole app (the panel is built again each time it is shown). */
 const fetched = new Map<string, number>();
+/** Pull requests found per repo + branch (null = none) and when each was last asked for, kept the same way. */
+const prs = new Map<string, PullRequest | null>();
+const prAsked = new Map<string, number>();
 
 /**
  * Branch (switch / create), pull and push, changed files with their diff and commit of the checked files;
@@ -57,6 +61,8 @@ export function GitPanel(props: {
   onRecheck(): void;
   /** Asked from the files panel: History of this file (path from the repo root). A new object each time. */
   showHistory?: { file: string };
+  /** That request was taken: the panel, built again each time it is shown, must not find it again. */
+  onHistoryShown(): void;
   /** Pull with `--rebase --autostash` (setting), else the user's git config. */
   pullRebase: boolean;
   /** The agent Generate sends the diff to (the first one used on this machine). */
@@ -125,7 +131,6 @@ export function GitPanel(props: {
   async function load(root: string, keep = false) {
     const id = ++statusRequest;
     const before = list();
-    const open = selected();
     if (!keep) {
       setChanges(undefined);
       clearDiff();
@@ -137,8 +142,9 @@ export function GitPanel(props: {
     setChecked(keep ? keepChecked(checked(), before, now) : keepChecked(new Set(), [], now));
     setRows(keep ? now.filter((c) => rowPaths().has(c.path)) : []);
     if (!keep || view() !== "changes") return;
-    const still = now.find((c) => c.path === open?.path);
-    if (still) show(still, true);
+    // The file shown now: one clicked while git answered stays.
+    const still = now.find((c) => c.path === selected()?.path);
+    if (still) show(still);
     else clearDiff();
   }
 
@@ -180,8 +186,6 @@ export function GitPanel(props: {
    * shows another repo or branch, at most every 5 min each, and on ⟳. Answers kept per repo + branch (null = none).
    */
   const [pr, setPr] = createSignal<PullRequest>();
-  const prs = new Map<string, PullRequest | null>();
-  const prAsked = new Map<string, number>();
   async function lookForPr(force = false) {
     const { root, branch } = props;
     if (!root || !branch) return setPr(undefined);
@@ -201,7 +205,7 @@ export function GitPanel(props: {
   }
 
   /** The diff of a changed file, or of a file of the picked commit(s). */
-  async function show(change: Change, fresh = false) {
+  async function show(change: Change) {
     const id = ++diffRequest;
     setSelected(change);
     setDiff(undefined);
@@ -210,11 +214,7 @@ export function GitPanel(props: {
       ? invoke<string>("git_commit_diff", { root: props.root, from: r.from, to: r.to, path: change.path })
       : invoke<string>("git_diff", { root: props.root, path: change.path, untracked: change.status === "?" })
     ).catch((e) => String(e));
-    if (id !== diffRequest) return;
-    setDiff(text);
-    // A listed change without a diff: the list is old (an agent committed mid-turn, nothing reloads then).
-    // Read it again, once: the file leaves the list, or stays with its empty diff (line endings only).
-    if (!text && !fresh && view() === "changes") reload(true);
+    if (id === diffRequest) setDiff(text);
   }
 
   async function pick(hash: string, shift: boolean) {
@@ -421,7 +421,8 @@ export function GitPanel(props: {
   );
   createEffect(on(() => props.refresh, () => reload(true), { defer: true }));
   // Not deferred: the panel may have just been shown for it. After the root effect, which clears the filter.
-  createEffect(on(() => props.showHistory, (ask) => ask && historyOf(ask.file)));
+  // Taken once: the panel is built again each time it is shown.
+  createEffect(on(() => props.showHistory, (ask) => ask && (props.onHistoryShown(), historyOf(ask.file))));
 
   const FileRow = (p: { change: Change; check?: boolean }) => (
     <div
@@ -694,6 +695,8 @@ export function GitPanel(props: {
           </div>
         </Show>
         <Show when={naming()}>
+          {/* Out of the pane (`contain: strict`), which would keep the dialog inside itself. */}
+          <Portal>
           <PromptDialog
             title="New branch"
             placeholder="Branch name, e.g. feature/login"
@@ -702,6 +705,7 @@ export function GitPanel(props: {
             onSubmit={(name) => changeBranch("git_create_branch", name)}
             onCancel={() => setNaming(false)}
           />
+          </Portal>
         </Show>
       </Show>
       <menu.Menu />

@@ -7,8 +7,6 @@ import { plural } from "../ui/plural";
 import { FileIcon } from "./Explorer";
 import { folderUnder, hitCount, segments, type Found, type Hit } from "./searchHits";
 
-let answered: object | undefined;
-
 /**
  * Search in files: the text in every file under the files panel's root (search.rs), run on Enter only. A result
  * shows its file and the whole line; a click opens the file in the tab with the match selected. Results stay
@@ -18,6 +16,8 @@ export function Search(props: {
   root: string | undefined;
   /** Changes when Ctrl+Shift+F asks for the search box; `text` (what was selected then) is searched at once. */
   ask: { text: string } | undefined;
+  /** The request was taken: the panel, built again each time it is shown, must not find it again. */
+  onAsked(): void;
   onOpen(path: string, hit: Hit): void;
   onClose(): void;
 }) {
@@ -35,9 +35,8 @@ export function Search(props: {
     on(
       () => props.ask,
       (ask) => {
-        // Once each: the panel is built again when it is shown again, with the last request still there.
-        if (!ask || ask === answered) return;
-        answered = ask;
+        if (!ask) return;
+        props.onAsked();
         if (ask.text) (setText(ask.text), run());
         requestAnimationFrame(() => (input.focus(), input.select()));
       },
@@ -89,7 +88,7 @@ export function Search(props: {
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") run();
-            if (e.key === "Escape") (setText(""), setFound(undefined));
+            if (e.key === "Escape") (latest++, setBusy(false), setText(""), setFound(undefined)); // a running search too
           }}
         />
         <button class="icon-btn search-opt" classList={{ on: matchCase() }} title="Match case" onClick={option(matchCase, setMatchCase)}>

@@ -24,7 +24,6 @@ export function Prompts(props: {
   const [editing, setEditing] = createSignal<number>();
   // A drag inside the list: the dragged prompt and the gap under the cursor (its line shows there).
   let dragFrom: number | undefined;
-  let moved = false;
   const [dropAt, setDropAt] = createSignal<number>();
 
   /** Over a prompt: the gap above it in its top half, below it in its bottom half. */
@@ -40,8 +39,8 @@ export function Prompts(props: {
     const to = dropAt();
     if (dragFrom === undefined || to === undefined) return;
     e.preventDefault();
-    moved = true;
     props.onMove(dragFrom, to);
+    dragFrom = undefined; // moved: `dragend` has nothing left to remove
     setDropAt(undefined);
   }
 
@@ -89,18 +88,16 @@ export function Prompts(props: {
                       draggable={true}
                       onDragStart={(e) => {
                         dragFrom = i();
-                        moved = false;
                         e.dataTransfer!.setData(PROMPT_DRAG_TYPE, text);
                         e.dataTransfer!.effectAllowed = "copyMove";
                       }}
                       onDragOver={(e) => dragOver(e, i())}
-                      onDrop={drop}
                       // Dropped on a terminal: it leaves the list, like the arrow. Dropped in the list: moved.
                       onDragEnd={(e) => {
                         const index = dragFrom;
                         dragFrom = undefined;
                         setDropAt(undefined);
-                        if (!moved && index !== undefined && e.dataTransfer?.dropEffect !== "none") props.onRemove(index);
+                        if (index !== undefined && e.dataTransfer?.dropEffect !== "none") props.onRemove(index);
                       }}
                       onClick={() => setEditing(i())}
                     >
