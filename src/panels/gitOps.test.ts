@@ -1,5 +1,16 @@
 import { expect, it } from "vitest";
-import { changeOf, commitFiles, commitLines, commitRange, discardQuestion, FETCH_EVERY, fetchDue, inRange, keepChecked, pickCommits } from "./gitOps";
+import { changeOf, commitFiles, commitLines, commitRange, discardQuestion, FETCH_EVERY, fetchDue, inRange, keepChecked, pickCommits, stepTo } from "./gitOps";
+
+it("steps to the row above or below, the first one when none is shown, and stops at the ends", () => {
+  const rows = ["a", "b", "c"];
+  expect(stepTo(rows, -1, true)).toBe("a");
+  expect(stepTo(rows, -1, false)).toBe("a");
+  expect(stepTo(rows, 0, true)).toBe("b");
+  expect(stepTo(rows, 2, false)).toBe("b");
+  expect(stepTo(rows, 0, false)).toBeUndefined();
+  expect(stepTo(rows, 2, true)).toBeUndefined();
+  expect(stepTo([], -1, true)).toBeUndefined();
+});
 
 it("fetches a repo at most once per window unless forced", () => {
   const last = new Map<string, number>();

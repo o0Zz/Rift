@@ -16,6 +16,11 @@ export function changeOf(changes: Change[], file: string): Change | undefined {
   return changes.find((c) => c.path === file) ?? changes.find((c) => c.orig === file);
 }
 
+/** Arrow keys in a list: the item under (`down`) or above the one at `at`, none when there is no such item. */
+export function stepTo<T>(items: T[], at: number, down: boolean): T | undefined {
+  return at < 0 ? items[0] : items[at + (down ? 1 : -1)];
+}
+
 /** History: a click picks one commit; Shift+click picks the range from that one (the anchor) to here. */
 export function pickCommits(picks: string[], hash: string, shift: boolean): string[] {
   const anchor = picks[0];

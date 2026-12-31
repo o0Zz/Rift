@@ -10,6 +10,7 @@ import {
   inRange,
   keepChecked,
   pickCommits,
+  stepTo,
   type Change,
 } from "./gitOps";
 import { diffLineClass } from "./diff";
@@ -324,6 +325,34 @@ export function GitPanel(props: {
     show(change);
   }
 
+  /** Up / Down in a list that has the focus (after a click): `step` shows the row above or below, kept in view. */
+  function arrows(e: KeyboardEvent, step: (down: boolean) => void) {
+    const box = e.currentTarget as HTMLElement;
+    if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.target !== box || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    step(e.key === "ArrowDown");
+    box.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The file above or below the shown one, with its diff; a pending one is picked as by a click. */
+  function stepFile(items: Change[], down: boolean, pending?: boolean) {
+    const to = stepTo(items, items.findIndex((c) => c.path === selected()?.path), down);
+    if (!to) return;
+    if (pending) {
+      setRows([to]);
+      anchor = to.path;
+    }
+    show(to);
+  }
+
+  /** The commit above or below the last picked one; with Shift, the range up to it. */
+  function stepCommit(down: boolean, shift: boolean) {
+    const log = commits();
+    if (!Array.isArray(log)) return;
+    const to = stepTo(log, log.findIndex((c) => c.hash === picks()[picks().length - 1]), down);
+    if (to) pick(to.hash, shift);
+  }
+
   /** `pending`: a change not committed yet, which can also be discarded or opened. */
   function fileMenu(e: MouseEvent, change: Change, pending?: boolean) {
     const items = batch();
@@ -517,6 +546,7 @@ export function GitPanel(props: {
               style={sized(filesHeight())}
               tabIndex={-1}
               onKeyDown={(e) => {
+                arrows(e, (down) => stepFile(list(), down, true));
                 // Delete on the picked files, as in File Explorer; not from a checkbox.
                 const items = batch();
                 if (e.target !== e.currentTarget || !items.length || !isDeleteKey(e)) return;
@@ -570,6 +600,7 @@ export function GitPanel(props: {
             style={sized(logHeight())}
             tabIndex={-1}
             onKeyDown={(e) => {
+              arrows(e, (down) => stepCommit(down, e.shiftKey));
               // Ctrl+C (Cmd) copies the picked commits, unless some text is selected (the browser copies that).
               const log = commits();
               if (clipboardKey(e) !== "copy" || !Array.isArray(log) || !picks().length || String(getSelection() ?? "")) return;
@@ -597,7 +628,15 @@ export function GitPanel(props: {
                   </>
                 )}
               </Show>
-              <div class="git-files" style={sized(filesHeight())}>
+              <div
+                class="git-files"
+                style={sized(filesHeight())}
+                tabIndex={-1}
+                onKeyDown={(e) => {
+                  const files = commitChanges();
+                  if (Array.isArray(files)) arrows(e, (down) => stepFile(files, down));
+                }}
+              >
                 <div class="git-file all">
                   {r().from
                     ? `${r().count} commits, ${short(r().from)} to ${short(r().to)}`
