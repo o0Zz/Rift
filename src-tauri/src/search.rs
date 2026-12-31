@@ -110,7 +110,9 @@ fn search_file(path: &Path, re: &Regex, count: &AtomicUsize, truncated: &AtomicB
             break;
         }
         let u16s = |s: &str| s.encode_utf16().count();
-        let indent = line.len() - line.trim_start().len();
+        // A match may start inside the indent (text searched with its leading spaces): the line is shown
+        // from there. Unclamped, the subtraction below wrapped and the search never ended.
+        let indent = (line.len() - line.trim_start().len()).min(first.start);
         let mut start = if first.start - indent > BEFORE + 8 {
             first.start - BEFORE
         } else {
@@ -212,6 +214,16 @@ mod tests {
         assert_eq!(lines(run(r, "needle", true, false)), [2, 3]);
         assert_eq!(lines(run(r, "needle", false, true)), [1, 3]);
         assert_eq!(lines(run(r, "a.b", false, false)), Vec::<usize>::new()); // literal, not a regex
+    }
+
+    #[test]
+    fn a_match_that_starts_in_the_indent_is_shown_from_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        fs::write(r.join("a.txt"), "        x = 1\n").unwrap();
+        let h = &run(r, "  x", false, false).files[0].hits[0];
+        assert_eq!(h.text, "  x = 1");
+        assert_eq!(h.ranges, [[0, 3]]);
     }
 
     #[test]
