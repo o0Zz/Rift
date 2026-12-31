@@ -73,9 +73,7 @@ export function GitPanel(props: {
   const [infoHeight, setInfoHeight] = createSignal<number>();
   const [filesHeight, setFilesHeight] = createSignal<number>();
   const sized = (h: number | undefined) => (h === undefined ? {} : { height: `${h}px`, "max-height": "none" });
-  const handle = (h: () => number | undefined, set: (h: number) => void) => (
-    <Resizer edge="bottom" size={h()} min={40} max={window.innerHeight * 0.7} onResize={set} />
-  );
+  const handle = (set: (h: number) => void) => <Resizer edge="bottom" min={40} max={window.innerHeight * 0.7} onResize={set} />;
   const [changes, setChanges] = createSignal<Change[] | string>();
   const [checked, setChecked] = createSignal(new Set<string>());
   const [selected, setSelected] = createSignal<Change>();
@@ -579,7 +577,7 @@ export function GitPanel(props: {
                 )}
               </Loaded>
             </div>
-            {handle(filesHeight, setFilesHeight)}
+            {handle(setFilesHeight)}
             </>
           }
         >
@@ -616,7 +614,7 @@ export function GitPanel(props: {
               )}
             </Loaded>
           </div>
-          {handle(logHeight, setLogHeight)}
+          {handle(setLogHeight)}
           <Show when={range()}>
             {(r) => (
               <>
@@ -624,7 +622,7 @@ export function GitPanel(props: {
                 {(c) => (
                   <>
                   <CommitInfo commit={c()} style={sized(infoHeight())} />
-                  {handle(infoHeight, setInfoHeight)}
+                  {handle(setInfoHeight)}
                   </>
                 )}
               </Show>
@@ -646,7 +644,7 @@ export function GitPanel(props: {
                   {(c) => <For each={c()}>{(change) => <FileRow change={change} />}</For>}
                 </Loaded>
               </div>
-              {handle(filesHeight, setFilesHeight)}
+              {handle(setFilesHeight)}
               </>
             )}
           </Show>

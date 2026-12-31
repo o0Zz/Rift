@@ -6,6 +6,7 @@ import { resized } from "./resize";
  */
 export function Resizer(props: {
   edge: "right" | "bottom";
+  /** The width asked for (`right` only: a `bottom` one reads its box). */
   size?: number;
   min: number;
   max: number;
