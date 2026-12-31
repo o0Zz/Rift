@@ -344,7 +344,7 @@ if [ -n "$RIFT_STARTUP" ]; then __rift_startup="$RIFT_STARTUP"; unset RIFT_START
 
     const BASH_RC: &str = r#"
 [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
-__rift_cwd() { printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$PWD"; }
+__rift_cwd() { local s=$?; printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$PWD"; return $s; }
 PROMPT_COMMAND="__rift_cwd${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 "#;
 

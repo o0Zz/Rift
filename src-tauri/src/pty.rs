@@ -560,8 +560,7 @@ mod tests {
         let b = tempfile::tempdir().unwrap();
         m.prewarm(Some(a.path().into()));
         let first = wait_for_spare(&m);
-        m.prewarm(Some(a.path().into()));
-        thread::sleep(Duration::from_millis(300));
+        m.prewarm(Some(a.path().into())); // returns at once: a spare waits there
         assert_eq!(wait_for_spare(&m), first, "same folder: no new shell");
 
         m.prewarm(Some(b.path().into()));

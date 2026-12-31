@@ -131,7 +131,10 @@ fn command(root: &Path, args: &[&str]) -> std::process::Command {
     let mut cmd = crate::process::command("git");
     cmd.current_dir(root)
         .args(args)
-        .env("GIT_TERMINAL_PROMPT", "0");
+        .env("GIT_TERMINAL_PROMPT", "0")
+        // Never the index lock for a mere refresh (status, diff): these run in the background, beside the
+        // user's and the agents' own git commands.
+        .env("GIT_OPTIONAL_LOCKS", "0");
     cmd
 }
 
@@ -156,15 +159,7 @@ fn paths(files: &[(String, bool)], untracked: bool) -> Vec<&str> {
 
 /// A `git diff` against HEAD, or against the index before the first commit (no HEAD yet).
 fn diff_head(root: &Path, options: &[&str], paths: &[&str]) -> Result<std::process::Output> {
-    let args = |base: &'static str| {
-        [
-            &["--no-optional-locks", "diff"][..],
-            options,
-            &[base, "--"],
-            paths,
-        ]
-        .concat()
-    };
+    let args = |base: &'static str| [&["diff"][..], options, &[base, "--"], paths].concat();
     let out = git(root, &args("HEAD"))?;
     if out.status.success() {
         Ok(out)
@@ -295,17 +290,6 @@ pub struct Stats {
     pub behind: u32,
 }
 
-/// `git diff --shortstat`: " 3 files changed, 12 insertions(+), 3 deletions(-)" -> (12, 3).
-fn parse_shortstat(text: &str) -> (u32, u32) {
-    let count = |word: &str| {
-        text.split(',')
-            .find(|part| part.contains(word))
-            .and_then(|part| part.split_whitespace().next()?.parse().ok())
-            .unwrap_or(0)
-    };
-    (count("insertion"), count("deletion"))
-}
-
 /// `git status --porcelain=v2 --branch`: the "# branch.ab +1 -2" line -> (1, 2); none without upstream.
 fn parse_ahead_behind(text: &str) -> (u32, u32) {
     text.lines()
@@ -322,16 +306,11 @@ fn parse_ahead_behind(text: &str) -> (u32, u32) {
 /// Both git commands run in parallel (~80 ms on Windows, mostly git's process start).
 pub fn stats(root: &Path) -> Result<Stats> {
     let (status, diff) = std::thread::scope(|s| {
-        let diff = s.spawn(|| {
-            git(
-                root,
-                &["--no-optional-locks", "diff", "HEAD", "--shortstat"],
-            )
-        });
+        // Numbers per file, added up: `--shortstat` is a sentence, which git translates.
+        let diff = s.spawn(|| git(root, &["diff", "HEAD", "--numstat", "-z"]));
         let status = run(
             root,
             &[
-                "--no-optional-locks",
                 "status",
                 "--porcelain=v2",
                 "--branch",
@@ -342,7 +321,9 @@ pub fn stats(root: &Path) -> Result<Stats> {
     });
     let status = status?;
     let diff = diff.map_err(|_| anyhow::anyhow!("git diff panicked"))??;
-    let (added, deleted) = parse_shortstat(&stdout(&diff));
+    let lines = parse_numstat(&stdout(&diff));
+    let added = lines.values().map(|l| l.added).sum();
+    let deleted = lines.values().map(|l| l.deleted).sum();
     let (ahead, behind) = parse_ahead_behind(&stdout(&status));
     Ok(Stats {
         added,
@@ -1478,14 +1459,7 @@ three
     }
 
     #[test]
-    fn parses_shortstat_and_ahead_behind() {
-        assert_eq!(
-            parse_shortstat(" 3 files changed, 12 insertions(+), 3 deletions(-)\n"),
-            (12, 3)
-        );
-        assert_eq!(parse_shortstat(" 1 file changed, 1 insertion(+)"), (1, 0));
-        assert_eq!(parse_shortstat(" 1 file changed, 2 deletions(-)"), (0, 2));
-        assert_eq!(parse_shortstat(""), (0, 0));
+    fn parses_ahead_behind() {
         let status = "# branch.oid abc\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +4 -1\n";
         assert_eq!(parse_ahead_behind(status), (4, 1));
         assert_eq!(parse_ahead_behind("# branch.head main\n"), (0, 0)); // no upstream

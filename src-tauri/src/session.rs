@@ -258,7 +258,8 @@ impl SessionStore {
                 .is_none_or(|t| t.elapsed() >= BACKUP_EVERY)
             {
                 if let Err(e) = crate::state::backup(&self.path) {
-                    eprintln!("rift: could not back up the session: {e}");
+                    self.log
+                        .note(&format!("could not back up the session: {e}"));
                 }
                 inner.last_backup = Some(Instant::now());
             }
@@ -266,7 +267,7 @@ impl SessionStore {
         }
         let json = serde_json::to_vec_pretty(&saved).unwrap();
         if let Err(e) = crate::state::write_atomic(&self.path, &json) {
-            eprintln!("rift: could not save session: {e}");
+            self.log.note(&format!("could not save the session: {e}"));
         }
     }
 }

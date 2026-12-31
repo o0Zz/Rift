@@ -40,7 +40,9 @@ pub fn run_status(harness: &str) {
 
 fn read_stdin() -> Option<Value> {
     let mut stdin = String::new();
-    let _ = std::io::stdin().take(1 << 20).read_to_string(&mut stdin);
+    let _ = std::io::stdin()
+        .take(MAX_MESSAGE)
+        .read_to_string(&mut stdin);
     serde_json::from_str(&stdin).ok()
 }
 
