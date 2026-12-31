@@ -9,12 +9,14 @@ use super::config;
 use super::{AgentEvent, AgentHarness, Limit, Usage};
 
 // PostToolUse flips "blocked" back to "working" once a permission is granted and the tool ran.
-const EVENTS: [&str; 6] = [
+// StopFailure replaces Stop when the turn ends on an API error (login expired, limit reached).
+const EVENTS: [&str; 7] = [
     "SessionStart",
     "SessionEnd",
     "UserPromptSubmit",
     "PostToolUse",
     "Stop",
+    "StopFailure",
     "Notification",
 ];
 
@@ -113,6 +115,13 @@ impl AgentHarness for Claude {
                     message: payload["message"].as_str().unwrap_or_default().into(),
                 })
             }
+            // The turn is over and cannot go on until the user acts (log in, wait for the limit).
+            "StopFailure" => Some(AgentEvent::NeedsInput {
+                message: payload["last_assistant_message"]
+                    .as_str()
+                    .unwrap_or("The turn ended on an API error")
+                    .into(),
+            }),
             _ => None,
         }
     }
@@ -291,6 +300,15 @@ mod tests {
             Some(AgentEvent::Working)
         );
         assert_eq!(ev("Stop", json!({})), Some(AgentEvent::Done));
+        assert_eq!(
+            ev(
+                "StopFailure",
+                json!({ "error": "authentication_failed", "last_assistant_message": "API Error: login expired" })
+            ),
+            Some(AgentEvent::NeedsInput {
+                message: "API Error: login expired".into()
+            })
+        );
         assert_eq!(
             ev(
                 "Notification",

@@ -34,7 +34,7 @@ pub enum AgentEvent {
     Working,
     /// Finished its turn, waiting for the next prompt.
     Done,
-    /// Blocked on the user (e.g. a permission prompt).
+    /// Blocked on the user (a permission prompt, a turn ended by an error only the user can clear).
     NeedsInput {
         message: String,
     },
