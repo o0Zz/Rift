@@ -80,7 +80,9 @@ export function GitPanel(props: {
   const [filesHeight, setFilesHeight] = createSignal<number>();
   const sized = (h: number | undefined) => (h === undefined ? {} : { height: `${h}px`, "max-height": "none" });
   const handle = (set: (h: number) => void) => <Resizer edge="bottom" min={40} max={window.innerHeight * 0.7} onResize={set} />;
-  const [changes, setChanges] = createSignal<Change[] | string>();
+  // A reload that finds the same list draws nothing again (an agent's tools reload the panel while it is read).
+  const same = { equals: (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b) };
+  const [changes, setChanges] = createSignal<Change[] | string | undefined>(undefined, same);
   const [checked, setChecked] = createSignal(new Set<string>());
   const [selected, setSelected] = createSignal<Change>();
   /** Changed files picked for a batch (Ctrl/Shift+click), as in File Explorer; apart from the commit checks. */
@@ -92,7 +94,7 @@ export function GitPanel(props: {
   const [message, setMessage] = createSignal("");
   const [busy, setBusy] = createSignal<Busy>();
   const [note, setNote] = createSignal<{ text: string; error?: boolean }>();
-  const [commits, setCommits] = createSignal<Commit[] | string>();
+  const [commits, setCommits] = createSignal<Commit[] | string | undefined>(undefined, same);
   const [picks, setPicks] = createSignal<string[]>([]);
   const [commitChanges, setCommitChanges] = createSignal<Change[] | string>();
   const [naming, setNaming] = createSignal(false);
@@ -144,16 +146,19 @@ export function GitPanel(props: {
     if (!keep || view() !== "changes") return;
     // The file shown now: one clicked while git answered stays.
     const still = now.find((c) => c.path === selected()?.path);
-    if (still) show(still);
+    if (still) show(still, true);
     else clearDiff();
   }
 
-  async function loadLog(root: string) {
+  /** `keep`: in place, the picked commits and their files stay. */
+  async function loadLog(root: string, keep = false) {
     const id = ++logRequest;
-    filesRequest++;
-    setCommits(undefined);
-    setPicks([]);
-    setCommitChanges(undefined);
+    if (!keep) {
+      filesRequest++;
+      setCommits(undefined);
+      setPicks([]);
+      setCommitChanges(undefined);
+    }
     const result = await invoke<Commit[]>("git_log", { root, file: historyFile() }).catch((e) => String(e));
     if (id === logRequest) setCommits(result);
   }
@@ -171,7 +176,7 @@ export function GitPanel(props: {
     const root = props.root;
     if (!root) return;
     load(root, keep);
-    if (view() === "history") loadLog(root);
+    if (view() === "history") loadLog(root, keep);
   }
 
   /** Updates the remote-tracking branches; then this repo's tabs re-read their stats (behind). Errors stay quiet. */
@@ -205,10 +210,11 @@ export function GitPanel(props: {
   }
 
   /** The diff of a changed file, or of a file of the picked commit(s). */
-  async function show(change: Change) {
+  /** `keep`: the diff shown stays until the new one is read (the same text draws nothing again). */
+  async function show(change: Change, keep = false) {
     const id = ++diffRequest;
     setSelected(change);
-    setDiff(undefined);
+    if (!keep) setDiff(undefined);
     const r = range();
     const text = await (view() === "history" && r
       ? invoke<string>("git_commit_diff", { root: props.root, from: r.from, to: r.to, path: change.path })
